@@ -3715,6 +3715,13 @@
         return r.status === 204 ? null : r.json();
       });
     }
+    // crypto.randomUUID is missing on plain http pages; getRandomValues works everywhere
+    function wallToken() {
+      var b = crypto.getRandomValues(new Uint8Array(16));
+      b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+      var h = Array.from(b, function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+      return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+    }
     function getMine() { try { return JSON.parse(localStorage.getItem('mubarak_wall_mine')) || {}; } catch (e) { return {}; } }
     function saveMine(m) { try { localStorage.setItem('mubarak_wall_mine', JSON.stringify(m)); } catch (e) {} }
     function renderReviews() {
@@ -3755,7 +3762,7 @@
         if (!name) { hint.textContent = 'Напишите ваше имя.'; return; }
         if (!text) { hint.textContent = 'Напишите что-нибудь.'; return; }
         btn.disabled = true;
-        var token = crypto.randomUUID();
+        var token = wallToken();
         wallFetch({ query: '?select=id', method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ name: name, text: text, delete_token: token }) }).then(function (rows) {
           var mine = getMine(); mine[rows[0].id] = token; saveMine(mine);
           try { localStorage.setItem('mubarak_wall_name', name); } catch (e) {}
