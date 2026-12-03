@@ -3731,7 +3731,7 @@
 
     // ---- family wall: shared via Supabase (table wall_messages, anyone can read and post) ----
     var WALL_URL = 'https://pmlyyenkytrwbgckyaef.supabase.co/rest/v1/wall_messages';
-    var WALL_KEY = ''; // publishable (public) key from Supabase → Project Settings → API Keys
+    var WALL_KEY = 'sb_publishable_ylr3w8hQl44U-haLhm31hg_ncVRm7Er'; // publishable (public) key from Supabase → Project Settings → API Keys
     function wallFetch(opts) {
       opts = opts || {};
       opts.headers = Object.assign({ apikey: WALL_KEY, 'Content-Type': 'application/json' }, opts.headers || {});
