@@ -972,7 +972,8 @@
     min-height: 600px; padding: 12px 28px; box-sizing: border-box;
   }
   .member-lanyard { position: relative; height: 560px; min-width: 0; order: 2; touch-action: pan-y; }
-  .member-lanyard canvas { touch-action: pan-y; }
+  /* renderer.setSize(..., false) leaves CSS size unset, so without this the canvas shows at devicePixelRatio× size on phones */
+  .member-lanyard canvas { touch-action: pan-y; width: 100% !important; height: 100% !important; display: block; }
   .member-slide-info { order: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-left: 12px; }
   .member-slide-name { font-size: clamp(38px, 6vw, 64px); line-height: 1.02; margin-top: 4px; }
   .member-slide-age { font-size: 18px; color: var(--ink-dim); margin-bottom: 18px; }
