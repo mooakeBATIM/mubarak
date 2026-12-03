@@ -1426,6 +1426,10 @@
  "Войдите в аккаунт, чтобы оставить сообщение.": "Хабарлама қалдыру үшін аккаунтқа кіріңіз.",
  "Вы уже оставляли сообщение — можно отредактировать и сохранить снова.": "Сіз хабарлама қалдырғансыз — өңдеп, қайта сақтауға болады.",
  "Напишите что-нибудь.": "Бірдеңе жазыңыз.",
+ "Напишите ваше имя.": "Атыңызды жазыңыз.",
+ "Ваше имя": "Сіздің атыңыз",
+ "Не удалось отправить, попробуйте ещё раз.": "Жіберу мүмкін болмады, қайталап көріңіз.",
+ "Не удалось загрузить сообщения.": "Хабарламаларды жүктеу мүмкін болмады.",
  "Спасибо! Сообщение сохранено.": "Рахмет! Хабарлама сақталды.",
  "Как пригласить родственника на сайт?": "Туысты сайтқа қалай шақыруға болады?",
  "Просто отправьте ему ссылку на сайт.": "Оған сайт сілтемесін жіберіңіз.",
@@ -1733,7 +1737,8 @@
       <p data-i18n="reviewsSubtitle">Оставьте тёплое сообщение, воспоминание или пожелание — оно останется здесь для всех.</p>
     </div>
     <div class="review-form-wrap">
-      <textarea id="reviewText" class="review-textarea" rows="3" placeholder="Ваше сообщение…"></textarea>
+      <input type="text" id="reviewName" class="review-textarea" maxlength="60" placeholder="Ваше имя" style="margin-bottom:10px">
+      <textarea id="reviewText" class="review-textarea" rows="3" placeholder="Ваше сообщение…" maxlength="1000"></textarea>
       <div class="review-form-row">
         <button type="button" class="specular-button" id="reviewSubmit"><span class="specular-button__label" data-i18n="addReview">Оставить сообщение</span></button>
         <p class="modal-hint" id="reviewHint"></p>
@@ -3724,54 +3729,54 @@
     function openModal(el) { el.classList.add('is-open'); el.setAttribute('aria-hidden', 'false'); }
     function closeModal(el) { el.classList.remove('is-open'); el.setAttribute('aria-hidden', 'true'); }
 
-    // ---- family wall (one message per account, editable) ----
-    var REVIEWS_KEY = 'mubarak_reviews';
-    function getReviews() { try { return JSON.parse(localStorage.getItem(REVIEWS_KEY)) || []; } catch (e) { return []; } }
-    function saveReviews(list) { try { localStorage.setItem(REVIEWS_KEY, JSON.stringify(list)); } catch (e) {} }
+    // ---- family wall: shared via Supabase (table wall_messages, anyone can read and post) ----
+    var WALL_URL = 'https://pmlyyenkytrwbgckyaef.supabase.co/rest/v1/wall_messages';
+    var WALL_KEY = ''; // publishable (public) key from Supabase → Project Settings → API Keys
+    function wallFetch(opts) {
+      opts = opts || {};
+      opts.headers = Object.assign({ apikey: WALL_KEY, 'Content-Type': 'application/json' }, opts.headers || {});
+      return fetch(WALL_URL + (opts.query || ''), opts).then(function (r) {
+        if (!r.ok) throw new Error('wall ' + r.status);
+        return r.status === 201 || r.status === 204 ? null : r.json();
+      });
+    }
     function renderReviews() {
-      var list = getReviews().slice().reverse();
       var el = document.getElementById('reviewList');
-      if (!list.length) { el.innerHTML = '<p class="review-empty">Сообщений пока нет — станьте первым.</p>'; return; }
-      el.innerHTML = list.map(function (r) {
-        return '' +
-          '<div class="review-item">' +
-            '<div class="review-item-head"><span class="review-item-name">' + escapeHtml(r.displayName) + '</span>' +
-            '<span class="review-item-time">' + new Date(r.ts).toLocaleDateString('ru-RU') + '</span></div>' +
-            '<p class="review-item-text">' + escapeHtml(r.text) + '</p>' +
-          '</div>';
-      }).join('');
+      if (!WALL_KEY) { el.innerHTML = ''; return; }
+      wallFetch({ query: '?select=name,text,created_at&order=created_at.desc&limit=200' }).then(function (list) {
+        if (!list.length) { el.innerHTML = '<p class="review-empty">Сообщений пока нет — станьте первым.</p>'; return; }
+        el.innerHTML = list.map(function (r) {
+          return '' +
+            '<div class="review-item">' +
+              '<div class="review-item-head"><span class="review-item-name">' + escapeHtml(r.name) + '</span>' +
+              '<span class="review-item-time">' + new Date(r.created_at).toLocaleDateString('ru-RU') + '</span></div>' +
+              '<p class="review-item-text">' + escapeHtml(r.text) + '</p>' +
+            '</div>';
+        }).join('');
+      }).catch(function () { el.innerHTML = '<p class="review-empty">Не удалось загрузить сообщения.</p>'; });
     }
-    function refreshReviewForm() {
-      var user = window.Auth.currentUser();
-      var hint = document.getElementById('reviewHint');
-      var textarea = document.getElementById('reviewText');
-      if (!user) {
-        hint.textContent = 'Войдите в аккаунт, чтобы оставить сообщение.';
-        textarea.value = ''; textarea.disabled = true;
-        return;
-      }
-      textarea.disabled = false;
-      var mine = getReviews().filter(function (r) { return r.username === user.username; })[0];
-      hint.textContent = mine ? 'Вы уже оставляли сообщение — можно отредактировать и сохранить снова.' : '';
-      if (mine && document.activeElement !== textarea) textarea.value = mine.text;
-    }
-    document.getElementById('reviewSubmit').addEventListener('click', function () {
-      var user = window.Auth.currentUser();
-      var hint = document.getElementById('reviewHint');
-      if (!user) { hint.textContent = 'Войдите в аккаунт, чтобы оставить сообщение.'; return; }
-      var text = document.getElementById('reviewText').value.trim();
-      if (!text) { hint.textContent = 'Напишите что-нибудь.'; return; }
-      var list = getReviews();
-      var idx = list.findIndex(function (r) { return r.username === user.username; });
-      var entry = { username: user.username, displayName: user.displayName, text: text, ts: Date.now() };
-      if (idx >= 0) list[idx] = entry; else list.push(entry);
-      saveReviews(list);
-      hint.textContent = 'Спасибо! Сообщение сохранено.';
-      renderReviews();
-    });
-    document.addEventListener('authchange', refreshReviewForm);
+    (function () {
+      var nameInput = document.getElementById('reviewName');
+      try { nameInput.value = localStorage.getItem('mubarak_wall_name') || ''; } catch (e) {}
+      var btn = document.getElementById('reviewSubmit');
+      btn.addEventListener('click', function () {
+        var hint = document.getElementById('reviewHint');
+        var name = nameInput.value.trim().slice(0, 60);
+        var textarea = document.getElementById('reviewText');
+        var text = textarea.value.trim().slice(0, 1000);
+        if (!name) { hint.textContent = 'Напишите ваше имя.'; return; }
+        if (!text) { hint.textContent = 'Напишите что-нибудь.'; return; }
+        btn.disabled = true;
+        wallFetch({ method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ name: name, text: text }) }).then(function () {
+          try { localStorage.setItem('mubarak_wall_name', name); } catch (e) {}
+          textarea.value = '';
+          hint.textContent = 'Спасибо! Сообщение сохранено.';
+          renderReviews();
+        }).catch(function () { hint.textContent = 'Не удалось отправить, попробуйте ещё раз.'; })
+          .then(function () { btn.disabled = false; });
+      });
+    })();
     renderReviews();
-    refreshReviewForm();
 
     // ---- FAQ ----
     var FAQS = [
