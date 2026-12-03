@@ -1,4 +1,5 @@
 <meta charset="utf-8">
+<script>if (location.protocol === 'http:' && !/^(localhost|127\.)/.test(location.hostname)) location.replace('https:' + location.href.slice(5));</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Семья Мубарак</title>
 <style>
@@ -724,6 +725,20 @@
   .review-item-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
   .review-item-name { font-size: 13.5px; font-weight: 700; }
   .review-item-time { font-size: 11px; color: var(--ink-faint); }
+  .wall-circle { display: block; width: 200px; height: 200px; margin-top: 10px; border-radius: 50%; object-fit: cover; background: #000; cursor: pointer; }
+  .circle-rec {
+    position: fixed; inset: 0; z-index: 96; display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: rgba(0,0,0,.85); opacity: 0; visibility: hidden; transition: opacity .25s ease, visibility 0s linear .25s;
+  }
+  .circle-rec.is-open { opacity: 1; visibility: visible; transition: opacity .25s ease; }
+  .circle-rec-box { display: flex; flex-direction: column; align-items: center; gap: 14px; color: #fff; text-align: center; }
+  .circle-rec-video { width: min(78vw, 320px); height: min(78vw, 320px); border-radius: 50%; object-fit: cover; background: #111; box-shadow: 0 0 0 4px rgba(255,255,255,.15); }
+  .circle-rec-video.is-live { transform: scaleX(-1); }
+  .circle-rec.is-recording .circle-rec-video { box-shadow: 0 0 0 4px #e5484d; }
+  .circle-rec-time { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .circle-rec-hint { min-height: 1.2em; font-size: 13px; opacity: .85; max-width: 320px; }
+  .circle-rec-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .circle-rec .tree-btn { color: #fff; background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.3); }
   .review-delete { margin-top: 8px; font: inherit; font-size: 12px; font-weight: 600; color: var(--ink-dim); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
   .review-item-text { margin-top: 6px; font-size: 14px; color: var(--ink-dim); line-height: 1.55; }
   .review-empty { text-align: center; color: var(--ink-faint); font-size: 14px; padding: 20px 0; }
@@ -1374,6 +1389,8 @@
  "Вы уже оставляли сообщение — можно отредактировать и сохранить снова.": "Сіз хабарлама қалдырғансыз — өңдеп, қайта сақтауға болады.",
  "Напишите что-нибудь.": "Бірдеңе жазыңыз.",
  "Напишите ваше имя.": "Атыңызды жазыңыз.",
+ "● Записать кружок": "● Бейнедөңгелек жазу",
+ "Кружок отправлен!": "Бейнедөңгелек жіберілді!",
  "Удалить": "Жою",
  "Не удалось удалить, попробуйте ещё раз.": "Жою мүмкін болмады, қайталап көріңіз.",
  "Ваше имя": "Сіздің атыңыз",
@@ -1701,6 +1718,7 @@
       <textarea id="reviewText" class="review-textarea" rows="3" placeholder="Ваше сообщение…" maxlength="1000"></textarea>
       <div class="review-form-row">
         <button type="button" class="specular-button" id="reviewSubmit"><span class="specular-button__label" data-i18n="addReview">Оставить сообщение</span></button>
+        <button type="button" class="tree-btn" id="circleOpen">● Записать кружок</button>
         <p class="modal-hint" id="reviewHint"></p>
       </div>
     </div>
@@ -1727,6 +1745,20 @@
     <div class="footer-addr">Семья Мубарак<br>Алматы, Казахстан<br>tweix73@gmail.com</div>
     <small>© 2026. Только для родных. · made by Aldiyar</small>
   </footer>
+</div>
+
+<div class="circle-rec" id="circleRec" aria-hidden="true">
+  <div class="circle-rec-box">
+    <video id="circleVideo" class="circle-rec-video is-live" playsinline muted autoplay></video>
+    <div class="circle-rec-time" id="circleTime">0:00 / 1:00</div>
+    <p class="circle-rec-hint" id="circleHint"></p>
+    <div class="circle-rec-row">
+      <button type="button" class="tree-btn" id="circleStart">Начать запись</button>
+      <button type="button" class="tree-btn" id="circleSend" hidden>Отправить</button>
+      <button type="button" class="tree-btn" id="circleRetake" hidden>Переснять</button>
+      <button type="button" class="tree-btn" id="circleCancel">Отмена</button>
+    </div>
+  </div>
 </div>
 
 <div class="wheel-overlay" id="wheelOverlay">
@@ -3722,12 +3754,13 @@
       var h = Array.from(b, function (x) { return x.toString(16).padStart(2, '0'); }).join('');
       return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
     }
+    var VIDEO_URL = 'https://pmlyyenkytrwbgckyaef.supabase.co/storage/v1/object/';
     function getMine() { try { return JSON.parse(localStorage.getItem('mubarak_wall_mine')) || {}; } catch (e) { return {}; } }
     function saveMine(m) { try { localStorage.setItem('mubarak_wall_mine', JSON.stringify(m)); } catch (e) {} }
     function renderReviews() {
       var el = document.getElementById('reviewList');
       if (!WALL_KEY) { el.innerHTML = ''; return; }
-      wallFetch({ query: '?select=id,name,text,created_at&order=created_at.desc&limit=200' }).then(function (list) {
+      wallFetch({ query: '?select=id,name,text,video_path,created_at&order=created_at.desc&limit=200' }).then(function (list) {
         var mine = getMine();
         if (!list.length) { el.innerHTML = '<p class="review-empty">Сообщений пока нет — станьте первым.</p>'; return; }
         el.innerHTML = list.map(function (r) {
@@ -3735,7 +3768,8 @@
             '<div class="review-item">' +
               '<div class="review-item-head"><span class="review-item-name">' + escapeHtml(r.name) + '</span>' +
               '<span class="review-item-time">' + new Date(r.created_at).toLocaleDateString('ru-RU') + '</span></div>' +
-              '<p class="review-item-text">' + escapeHtml(r.text) + '</p>' +
+              (r.text ? '<p class="review-item-text">' + escapeHtml(r.text) + '</p>' : '') +
+              (r.video_path ? '<video class="wall-circle" playsinline preload="metadata" src="' + VIDEO_URL + 'public/wall-videos/' + encodeURIComponent(r.video_path) + '#t=0.1"></video>' : '') +
               (mine[r.id] ? '<button type="button" class="review-delete" data-id="' + r.id + '">Удалить</button>' : '') +
             '</div>';
         }).join('');
@@ -3746,6 +3780,12 @@
       try { nameInput.value = localStorage.getItem('mubarak_wall_name') || ''; } catch (e) {}
       var btn = document.getElementById('reviewSubmit');
       document.getElementById('reviewList').addEventListener('click', function (e) {
+        var circle = e.target.closest('.wall-circle');
+        if (circle) {
+          document.querySelectorAll('.wall-circle').forEach(function (v) { if (v !== circle) v.pause(); });
+          if (circle.paused) { circle.muted = false; circle.play(); } else circle.pause();
+          return;
+        }
         var del = e.target.closest('.review-delete');
         if (!del || !window.confirm('Удалить ваше сообщение?')) return;
         var id = del.getAttribute('data-id'), mine = getMine();
@@ -3771,6 +3811,87 @@
           renderReviews();
         }).catch(function () { hint.textContent = 'Не удалось отправить, попробуйте ещё раз.'; })
           .then(function () { btn.disabled = false; });
+      });
+    })();
+    // ---- video circles: record up to 60 s from the front camera, upload to Supabase Storage ----
+    (function () {
+      var box = document.getElementById('circleRec'), vid = document.getElementById('circleVideo');
+      var hint = document.getElementById('circleHint'), timeEl = document.getElementById('circleTime');
+      var startBtn = document.getElementById('circleStart'), sendBtn = document.getElementById('circleSend');
+      var retakeBtn = document.getElementById('circleRetake');
+      var stream = null, recorder = null, chunks = [], blob = null, timer = 0, startedAt = 0, mime = '';
+      var MAX_SEC = 60;
+      function fmt(sec) { sec = Math.min(MAX_SEC, Math.floor(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+      function pickMime() {
+        var list = ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
+        for (var i = 0; i < list.length; i++) if (MediaRecorder.isTypeSupported(list[i])) return list[i];
+        return '';
+      }
+      function stopStream() { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+      function showButtons(state) {
+        startBtn.hidden = state === 'review'; sendBtn.hidden = retakeBtn.hidden = state !== 'review';
+        startBtn.textContent = state === 'recording' ? 'Остановить' : 'Начать запись';
+        box.classList.toggle('is-recording', state === 'recording');
+      }
+      function startCamera() {
+        blob = null; hint.textContent = ''; timeEl.textContent = '0:00 / 1:00'; showButtons('ready');
+        vid.removeAttribute('src'); vid.loop = false; vid.muted = true; vid.classList.add('is-live');
+        if (!navigator.mediaDevices || !window.MediaRecorder) { hint.textContent = 'Этот браузер не умеет записывать видео. Откройте сайт по адресу https://mubarak.christmas'; startBtn.hidden = true; return; }
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } }, audio: true })
+          .then(function (s) { stream = s; vid.srcObject = s; vid.play().catch(function () {}); })
+          .catch(function () { hint.textContent = 'Нет доступа к камере. Разрешите камеру и микрофон для сайта и попробуйте снова.'; startBtn.hidden = true; });
+      }
+      function close() {
+        if (recorder && recorder.state === 'recording') { recorder.onstop = null; recorder.stop(); }
+        clearInterval(timer); stopStream(); vid.pause(); vid.srcObject = null; vid.removeAttribute('src');
+        box.classList.remove('is-open', 'is-recording'); box.setAttribute('aria-hidden', 'true');
+      }
+      document.getElementById('circleOpen').addEventListener('click', function () {
+        box.classList.add('is-open'); box.setAttribute('aria-hidden', 'false'); startCamera();
+      });
+      document.getElementById('circleCancel').addEventListener('click', close);
+      retakeBtn.addEventListener('click', startCamera);
+      startBtn.addEventListener('click', function () {
+        if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
+        if (!stream) return;
+        chunks = []; mime = pickMime();
+        recorder = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: 600000, audioBitsPerSecond: 64000 });
+        recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+        recorder.onstop = function () {
+          clearInterval(timer);
+          blob = new Blob(chunks, { type: (recorder.mimeType || mime || 'video/webm').split(';')[0] });
+          stopStream(); vid.srcObject = null; vid.classList.remove('is-live');
+          vid.src = URL.createObjectURL(blob); vid.muted = false; vid.loop = true; vid.play().catch(function () {});
+          showButtons('review');
+        };
+        recorder.start(1000); startedAt = Date.now(); showButtons('recording');
+        timer = setInterval(function () {
+          var sec = (Date.now() - startedAt) / 1000;
+          timeEl.textContent = fmt(sec) + ' / 1:00';
+          if (sec >= MAX_SEC && recorder.state === 'recording') recorder.stop();
+        }, 250);
+      });
+      sendBtn.addEventListener('click', function () {
+        var name = document.getElementById('reviewName').value.trim().slice(0, 60);
+        if (!name) { hint.textContent = 'Сначала впишите своё имя в поле «Ваше имя» на стене.'; return; }
+        if (!blob || !blob.size) return;
+        var type = blob.type.indexOf('mp4') >= 0 ? 'video/mp4' : 'video/webm';
+        var path = wallToken() + (type === 'video/mp4' ? '.mp4' : '.webm');
+        var token = wallToken();
+        sendBtn.disabled = true; hint.textContent = 'Отправляем…';
+        fetch(VIDEO_URL + 'wall-videos/' + path, { method: 'POST', headers: { apikey: WALL_KEY, 'Content-Type': type }, body: blob })
+          .then(function (r) { if (!r.ok) throw new Error('upload ' + r.status); })
+          .then(function () {
+            return wallFetch({ query: '?select=id', method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ name: name, text: '', video_path: path, delete_token: token }) });
+          })
+          .then(function (rows) {
+            var mine = getMine(); mine[rows[0].id] = token; saveMine(mine);
+            try { localStorage.setItem('mubarak_wall_name', name); } catch (e) {}
+            close(); renderReviews();
+            document.getElementById('reviewHint').textContent = 'Кружок отправлен!';
+          })
+          .catch(function () { hint.textContent = 'Не удалось отправить, попробуйте ещё раз.'; })
+          .then(function () { sendBtn.disabled = false; });
       });
     })();
     renderReviews();
