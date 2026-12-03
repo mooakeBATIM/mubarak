@@ -1391,6 +1391,11 @@
  "Напишите ваше имя.": "Атыңызды жазыңыз.",
  "● Записать кружок": "● Бейнедөңгелек жазу",
  "Кружок отправлен!": "Бейнедөңгелек жіберілді!",
+ "Микрофон недоступен — кружок запишется без звука. Разрешите микрофон для сайта в настройках браузера.": "Микрофон қолжетімсіз — бейнедөңгелек дыбыссыз жазылады. Браузер баптауларында сайтқа микрофонды рұқсат етіңіз.",
+ "Нет доступа к камере. Разрешите камеру и микрофон для сайта и попробуйте снова.": "Камераға рұқсат жоқ. Сайтқа камера мен микрофонды рұқсат етіп, қайта көріңіз.",
+ "Этот браузер не умеет записывать видео. Откройте сайт по адресу https://mubarak.christmas": "Бұл браузер бейне жаза алмайды. Сайтты https://mubarak.christmas мекенжайы бойынша ашыңыз",
+ "Сначала впишите своё имя в поле «Ваше имя» на стене.": "Алдымен қабырғадағы «Сіздің атыңыз» өрісіне атыңызды жазыңыз.",
+ "Отправляем…": "Жіберілуде…",
  "Удалить": "Жою",
  "Не удалось удалить, попробуйте ещё раз.": "Жою мүмкін болмады, қайталап көріңіз.",
  "Ваше имя": "Сіздің атыңыз",
@@ -3823,7 +3828,8 @@
       var MAX_SEC = 60;
       function fmt(sec) { sec = Math.min(MAX_SEC, Math.floor(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
       function pickMime() {
-        var list = ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
+        // H.264 + AAC first: plain 'video/mp4' in Chrome gives Opus audio, which iPhones play silently
+        var list = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
         for (var i = 0; i < list.length; i++) if (MediaRecorder.isTypeSupported(list[i])) return list[i];
         return '';
       }
@@ -3837,8 +3843,16 @@
         blob = null; hint.textContent = ''; timeEl.textContent = '0:00 / 1:00'; showButtons('ready');
         vid.removeAttribute('src'); vid.loop = false; vid.muted = true; vid.classList.add('is-live');
         if (!navigator.mediaDevices || !window.MediaRecorder) { hint.textContent = 'Этот браузер не умеет записывать видео. Откройте сайт по адресу https://mubarak.christmas'; startBtn.hidden = true; return; }
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } }, audio: true })
-          .then(function (s) { stream = s; vid.srcObject = s; vid.play().catch(function () {}); })
+        var video = { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } };
+        var audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+        var noMic = false;
+        // if the microphone is missing or blocked, still record video, but say it will be silent
+        navigator.mediaDevices.getUserMedia({ video: video, audio: audio })
+          .catch(function () { noMic = true; return navigator.mediaDevices.getUserMedia({ video: video }); })
+          .then(function (s) {
+            stream = s; vid.srcObject = s; vid.muted = true; vid.play().catch(function () {});
+            if (noMic || !s.getAudioTracks().length) hint.textContent = 'Микрофон недоступен — кружок запишется без звука. Разрешите микрофон для сайта в настройках браузера.';
+          })
           .catch(function () { hint.textContent = 'Нет доступа к камере. Разрешите камеру и микрофон для сайта и попробуйте снова.'; startBtn.hidden = true; });
       }
       function close() {
