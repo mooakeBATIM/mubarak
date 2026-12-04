@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI News Studio</title>
+<style>
+  :root { --bg:#0e0b16; --card:#1a1526; --line:#2c2440; --text:#f1edf8; --muted:#a49cb8; --accent:#8b5cf6; --accent-2:#a78bfa; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { max-width:1100px; margin:0 auto; padding:28px 16px 8px; display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:26px; letter-spacing:-0.01em; }
+  h1 span { color:var(--accent-2); }
+  header a { color:var(--muted); text-decoration:none; font-size:14px; }
+  header a:hover { color:var(--text); }
+  .status { max-width:1100px; margin:0 auto; padding:0 16px; color:var(--muted); font-size:14px; }
+  main { max-width:1100px; margin:16px auto 48px; padding:0 16px; display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; transition:transform .2s, border-color .2s; }
+  .card:hover { transform:translateY(-2px); border-color:var(--accent); }
+  video { width:100%; aspect-ratio:9/16; background:#000; display:block; }
+  .body { padding:12px 14px 14px; display:flex; flex-direction:column; gap:8px; flex:1; }
+  .title { font-weight:600; line-height:1.3; }
+  .date { color:var(--muted); font-size:13px; }
+  .dl { margin-top:auto; align-self:flex-start; background:var(--accent); color:#fff; text-decoration:none; padding:8px 14px; border-radius:8px; font-size:14px; font-weight:600; }
+  .dl:hover { background:#7c4ee6; }
+  .dl:focus-visible, header a:focus-visible { outline:2px solid var(--accent-2); outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce) { .card { transition:none; } .card:hover { transform:none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI News <span>Studio</span></h1>
+  <a href="/">← Семейный сайт</a>
+</header>
+<p class="status" id="status">Загружаю ролики…</p>
+<main id="list"></main>
+<script>
+  var SB = 'https://pmlyyenkytrwbgckyaef.supabase.co';
+  var KEY = 'sb_publishable_ylr3w8hQl44U-haLhm31hg_ncVRm7Er'; // publishable (public) key, same as on the family page
+  var status = document.getElementById('status'), list = document.getElementById('list');
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+
+  fetch(SB + '/rest/v1/news_videos?select=id,created_at,headline,video_path&order=created_at.desc', { headers: { apikey: KEY } })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (rows) {
+      status.textContent = rows.length ? 'Роликов: ' + rows.length : 'Пока нет ни одного ролика.';
+      rows.forEach(function (v) {
+        var url = SB + '/storage/v1/object/public/news-videos/' + encodeURIComponent(v.video_path);
+        var card = el('article', 'card');
+        var video = el('video'); video.src = url; video.controls = true; video.preload = 'metadata'; video.playsInline = true;
+        var body = el('div', 'body');
+        body.appendChild(el('div', 'title', v.headline));
+        body.appendChild(el('div', 'date', new Date(v.created_at).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' })));
+        var dl = el('a', 'dl', 'Скачать MP4'); dl.href = url + '?download=' + encodeURIComponent(v.video_path);
+        body.appendChild(dl);
+        card.appendChild(video); card.appendChild(body); list.appendChild(card);
+      });
+    })
+    .catch(function () { status.textContent = 'Не удалось загрузить ролики. Обновите страницу.'; });
+</script>
+</body>
+</html>
