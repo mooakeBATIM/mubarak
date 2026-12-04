@@ -12,6 +12,7 @@ const GRAPH = "https://graph.facebook.com/v27.0";
 const APP_ID = Deno.env.get("IG_APP_ID") ?? "";
 const APP_SECRET = Deno.env.get("IG_APP_SECRET") ?? "";
 const CONFIG_ID = Deno.env.get("IG_CONFIG_ID") ?? "";
+const MAX_VIDEO = 50 * 1024 * 1024; // keep in sync with the wall-videos bucket file_size_limit
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
 const cors = {
@@ -82,6 +83,43 @@ Deno.serve(async (req) => {
       });
       if (error) throw error;
       return json({ connected: true, username: acc.username ?? null });
+    }
+
+    if (body.action === "media" || body.action === "post") {
+      const { data: link } = await db.from("instagram_links").select("ig_user_id, access_token").eq("user_id", user.id).maybeSingle();
+      if (!link) return json({ error: "not_connected" }, 409);
+      const at = link.access_token;
+
+      if (body.action === "media") {
+        const list = await get(`/${link.ig_user_id}/media`, { fields: "id,media_type,thumbnail_url,caption,timestamp", limit: "50", access_token: at });
+        const videos = (list.data ?? []).filter((m: any) => m.media_type === "VIDEO")
+          .map((m: any) => ({ id: m.id, thumb: m.thumbnail_url ?? null, caption: m.caption ?? "", timestamp: m.timestamp }));
+        return json({ videos });
+      }
+
+      // post: copy the video into Storage (Instagram media_url links expire) and add a wall message
+      const mediaId = String(body.media_id ?? "").replace(/\D/g, "");
+      if (!mediaId) return json({ error: "no_media" }, 400);
+      const m = await get(`/${mediaId}`, { fields: "id,media_type,media_url,caption,owner", access_token: at });
+      if (m.media_type !== "VIDEO" || !m.media_url || (m.owner?.id && String(m.owner.id) !== link.ig_user_id)) return json({ error: "not_a_video" }, 400);
+      const vid = await fetch(m.media_url);
+      if (!vid.ok) throw new Error(`video download ${vid.status}`);
+      const blob = await vid.blob();
+      if (blob.size > MAX_VIDEO) return json({ error: "too_big" }, 413);
+      const path = `insta/${crypto.randomUUID()}.mp4`;
+      const up = await db.storage.from("wall-videos").upload(path, blob, { contentType: "video/mp4" });
+      if (up.error) {
+        if (/size|large/i.test(up.error.message)) return json({ error: "too_big" }, 413);
+        throw up.error;
+      }
+      const meta = user.user_metadata ?? {};
+      const text = String(body.text ?? m.caption ?? "").trim().slice(0, 1000);
+      const { error } = await db.from("wall_messages").insert({
+        name: String(meta.display_name || (user.email ?? "").split("@")[0]).slice(0, 60),
+        text, video_path: path, user_id: user.id,
+      });
+      if (error) { await db.storage.from("wall-videos").remove([path]); throw error; }
+      return json({ ok: true });
     }
 
     return json({ error: "unknown_action" }, 400);
