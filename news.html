@@ -37,14 +37,14 @@
 <script>
   var SB = 'https://pmlyyenkytrwbgckyaef.supabase.co';
   var KEY = 'sb_publishable_ylr3w8hQl44U-haLhm31hg_ncVRm7Er'; // publishable (public) key, same as on the family page
-  var status = document.getElementById('status'), list = document.getElementById('list');
+  var statusEl = document.getElementById('status'), list = document.getElementById('list');
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
 
   fetch(SB + '/rest/v1/news_videos?select=id,created_at,headline,video_path&order=created_at.desc', { headers: { apikey: KEY } })
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function (rows) {
-      status.textContent = rows.length ? 'Роликов: ' + rows.length : 'Пока нет ни одного ролика.';
+      statusEl.textContent = rows.length ? 'Роликов: ' + rows.length : 'Пока нет ни одного ролика.';
       rows.forEach(function (v) {
         var url = SB + '/storage/v1/object/public/news-videos/' + encodeURIComponent(v.video_path);
         var card = el('article', 'card');
@@ -57,7 +57,7 @@
         card.appendChild(video); card.appendChild(body); list.appendChild(card);
       });
     })
-    .catch(function () { status.textContent = 'Не удалось загрузить ролики. Обновите страницу.'; });
+    .catch(function () { statusEl.textContent = 'Не удалось загрузить ролики. Обновите страницу.'; });
 </script>
 </body>
 </html>
