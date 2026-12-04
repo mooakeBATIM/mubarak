@@ -760,6 +760,7 @@
   .wall-insta { display: block; width: 100%; max-width: 320px; max-height: 480px; margin-top: 10px; border-radius: 14px; background: #000; }
   .ig-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; max-height: 60vh; overflow-y: auto; }
   .ig-grid button { position: relative; aspect-ratio: 9 / 16; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #111; cursor: pointer; }
+  .ig-play { position: absolute; right: 6px; top: 6px; font-size: 12px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
   .ig-grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .ig-grid button:disabled { opacity: .4; cursor: wait; }
   .review-empty { text-align: center; color: var(--ink-faint); font-size: 14px; padding: 20px 0; }
@@ -1445,21 +1446,21 @@
  "Подключение Instagram ещё не настроено.": "Instagram қосылымы әлі бапталмаған.",
  "Подключаем Instagram…": "Instagram қосылуда…",
  "Instagram подключён!": "Instagram қосылды!",
- "Выберите видео из своего Instagram": "Өз Instagram-ыңыздан бейне таңдаңыз",
- "Видео из Instagram": "Instagram-дағы бейнелер",
- "Загружаем ваши видео…": "Бейнелеріңіз жүктелуде…",
- "В вашем Instagram пока нет видео.": "Instagram-ыңызда әзірге бейне жоқ.",
- "Нажмите на видео, чтобы отправить его на стену.": "Қабырғаға жіберу үшін бейнені басыңыз.",
- "Отправляем видео на стену…": "Бейне қабырғаға жіберілуде…",
- "Видео больше 50 МБ, выберите покороче.": "Бейне 50 МБ-тан үлкен, қысқасын таңдаңыз.",
+ "Выберите фото или видео из своего Instagram": "Өз Instagram-ыңыздан фото не бейне таңдаңыз",
+ "Посты из Instagram": "Instagram-дағы жазбалар",
+ "Загружаем ваши посты…": "Жазбаларыңыз жүктелуде…",
+ "В вашем Instagram пока нет постов.": "Instagram-ыңызда әзірге жазба жоқ.",
+ "Нажмите на пост, чтобы отправить его на стену.": "Қабырғаға жіберу үшін жазбаны басыңыз.",
+ "Отправляем на стену…": "Қабырғаға жіберілуде…",
+ "Файл больше 50 МБ, выберите другой пост.": "Файл 50 МБ-тан үлкен, басқа жазбаны таңдаңыз.",
  "Сначала подключите Instagram в профиле.": "Алдымен профильде Instagram-ды қосыңыз.",
- "Не получилось загрузить видео, попробуйте ещё раз.": "Бейнелерді жүктеу мүмкін болмады, қайталап көріңіз.",
- "Не получилось отправить видео, попробуйте ещё раз.": "Бейнені жіберу мүмкін болмады, қайталап көріңіз.",
+ "Не получилось загрузить посты, попробуйте ещё раз.": "Жазбаларды жүктеу мүмкін болмады, қайталап көріңіз.",
+ "Не получилось отправить пост, попробуйте ещё раз.": "Жазбаны жіберу мүмкін болмады, қайталап көріңіз.",
  "В выбранном портфолио нет Instagram-аккаунта: выберите аккаунт при входе.": "Таңдалған портфолиода Instagram аккаунты жоқ: кіру кезінде аккаунтты таңдаңыз.",
  "Не получилось подключить Instagram. Проверьте, что аккаунт профессиональный и вы добавлены тестировщиком.": "Instagram қосылмады. Аккаунт кәсіби екенін және сіз тестілеуші ретінде қосылғаныңызды тексеріңіз.",
  "Вы отменили подключение Instagram.": "Сіз Instagram қосылымынан бас тарттыңыз.",
  "Не получилось, попробуйте ещё раз.": "Болмады, қайталап көріңіз.",
- "Сделать видеопост из Инсты": "Инстадан бейнепост жасау",
+ "Сделать пост из Инсты": "Инстадан пост жасау",
  "Появится после привязки Instagram в аккаунте": "Аккаунтқа Instagram байланыстырылғаннан кейін пайда болады",
  "Вы пишете как": "Сіз мына атпен жазасыз:",
  "Неверная почта или пароль.": "Пошта немесе құпиясөз қате.",
@@ -1798,7 +1799,7 @@
       </div>
       <button type="button" class="insta-plaque" id="instaPlaque">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
-        <span><b>Сделать видеопост из Инсты</b><small>Выберите видео из своего Instagram</small></span>
+        <span><b>Сделать пост из Инсты</b><small>Выберите фото или видео из своего Instagram</small></span>
       </button>
     </div>
     <div class="review-list" id="reviewList"></div>
@@ -1842,9 +1843,9 @@
 
 <div class="modal-overlay" id="igPickModal" aria-hidden="true">
   <div class="modal-scrim" data-igpick-close></div>
-  <div class="modal-box glass" role="dialog" aria-modal="true" aria-label="Видео из Instagram">
+  <div class="modal-box glass" role="dialog" aria-modal="true" aria-label="Посты из Instagram">
     <button class="modal-close" data-igpick-close aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    <h3>Видео из Instagram</h3>
+    <h3>Посты из Instagram</h3>
     <p class="wall-as" id="igPickHint"></p>
     <div class="ig-grid" id="igPickGrid"></div>
   </div>
@@ -3952,7 +3953,8 @@
               '<div class="review-item-head"><span class="review-item-name">' + escapeHtml(r.name) + '</span>' +
               '<span class="review-item-time">' + new Date(r.created_at).toLocaleDateString('ru-RU') + '</span></div>' +
               (r.text ? '<p class="review-item-text">' + escapeHtml(r.text) + '</p>' : '') +
-              (r.video_path && r.video_path.indexOf('insta/') === 0 ? '<video class="wall-insta" controls playsinline preload="metadata" src="' + VIDEO_URL + 'public/wall-videos/' + r.video_path.split('/').map(encodeURIComponent).join('/') + '#t=0.1"></video>' :
+              (r.video_path && /^insta\/.+\.jpg$/.test(r.video_path) ? '<img class="wall-insta" loading="lazy" alt="" src="' + VIDEO_URL + 'public/wall-videos/' + r.video_path.split('/').map(encodeURIComponent).join('/') + '">' :
+               r.video_path && r.video_path.indexOf('insta/') === 0 ? '<video class="wall-insta" controls playsinline preload="metadata" src="' + VIDEO_URL + 'public/wall-videos/' + r.video_path.split('/').map(encodeURIComponent).join('/') + '#t=0.1"></video>' :
                r.video_path ? '<video class="wall-circle" playsinline preload="metadata" src="' + VIDEO_URL + 'public/wall-videos/' + encodeURIComponent(r.video_path) + '#t=0.1"></video>' : '') +
               (mine[r.id] || (me && r.user_id === me.id) ? '<button type="button" class="review-delete" data-id="' + r.id + '">Удалить</button>' : '') +
             '</div>';
@@ -4184,34 +4186,34 @@
       document.getElementById('acctBtn').addEventListener('click', open);
       // ---- video post from Instagram: pick one of your own videos, the function copies it to the wall ----
       var pick = document.getElementById('igPickModal'), pickGrid = document.getElementById('igPickGrid'), pickHint = document.getElementById('igPickHint');
-      var PICK_ERR = { too_big: 'Видео больше 50 МБ, выберите покороче.', not_connected: 'Сначала подключите Instagram в профиле.' };
+      var PICK_ERR = { too_big: 'Файл больше 50 МБ, выберите другой пост.', not_connected: 'Сначала подключите Instagram в профиле.' };
       pick.querySelectorAll('[data-igpick-close]').forEach(function (b) { b.addEventListener('click', function () { closeModal(pick); }); });
       document.getElementById('instaPlaque').addEventListener('click', function () {
         if (!acctUser()) { open(); return; }
-        pickGrid.innerHTML = ''; pickHint.textContent = 'Загружаем ваши видео…';
+        pickGrid.innerHTML = ''; pickHint.textContent = 'Загружаем ваши посты…';
         openModal(pick);
         igCall({ action: 'media' }).then(function (r) {
-          if (!r.videos.length) { pickHint.textContent = 'В вашем Instagram пока нет видео.'; return; }
-          pickHint.textContent = 'Нажмите на видео, чтобы отправить его на стену.';
-          pickGrid.innerHTML = r.videos.map(function (v) {
-            return '<button type="button" data-id="' + escapeHtml(v.id) + '" title="' + escapeHtml(v.caption.slice(0, 80)) + '">' +
+          if (!r.posts.length) { pickHint.textContent = 'В вашем Instagram пока нет постов.'; return; }
+          pickHint.textContent = 'Нажмите на пост, чтобы отправить его на стену.';
+          pickGrid.innerHTML = r.posts.map(function (v) {
+            return '<button type="button" data-id="' + escapeHtml(v.id) + '" title="' + escapeHtml(v.caption.slice(0, 80)) + '">' + (v.video ? '<span class="ig-play">▶</span>' : '') +
               (v.thumb ? '<img src="' + escapeHtml(v.thumb) + '" alt="" loading="lazy">' : '') + '</button>';
           }).join('');
         }).catch(function (e) {
           if (e.message === 'not_connected') { closeModal(pick); open(); return; }
-          pickHint.textContent = 'Не получилось загрузить видео, попробуйте ещё раз.';
+          pickHint.textContent = 'Не получилось загрузить посты, попробуйте ещё раз.';
         });
       });
       pickGrid.addEventListener('click', function (e) {
         var b = e.target.closest('button[data-id]');
         if (!b) return;
         pickGrid.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
-        pickHint.textContent = 'Отправляем видео на стену…';
+        pickHint.textContent = 'Отправляем на стену…';
         igCall({ action: 'post', media_id: b.getAttribute('data-id') }).then(function () {
           closeModal(pick); renderReviews();
           document.getElementById('reviewHint').textContent = 'Спасибо! Сообщение сохранено.';
         }).catch(function (x) {
-          pickHint.textContent = PICK_ERR[x.message] || 'Не получилось отправить видео, попробуйте ещё раз.';
+          pickHint.textContent = PICK_ERR[x.message] || 'Не получилось отправить пост, попробуйте ещё раз.';
           pickGrid.querySelectorAll('button').forEach(function (y) { y.disabled = false; });
         });
       });
