@@ -3760,6 +3760,32 @@
       return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
     }
     var VIDEO_URL = 'https://pmlyyenkytrwbgckyaef.supabase.co/storage/v1/object/';
+    // Circle sound goes through Web Audio, not the <video> element: on some desktop Chrome setups
+    // phone-recorded mp4 (H.264 + Opus) plays silently in the element while the same file decodes fine.
+    var circleAudio = { ctx: null, src: null, cache: {} };
+    function stopCircleAudio() { if (circleAudio.src) { try { circleAudio.src.stop(); } catch (e) {} circleAudio.src = null; } }
+    function playCircle(v) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { v.muted = false; v.play(); return; }
+      var ctx = circleAudio.ctx || (circleAudio.ctx = new AC());
+      if (ctx.state === 'suspended') ctx.resume();
+      var url = v.currentSrc.split('#')[0];
+      var decoded = circleAudio.cache[url] || (circleAudio.cache[url] = fetch(url)
+        .then(function (r) { return r.arrayBuffer(); })
+        .then(function (b) { return new Promise(function (ok, fail) { ctx.decodeAudioData(b, ok, fail); }); }));
+      v.muted = true;
+      if (v.ended) v.currentTime = 0;
+      v.onpause = v.onended = stopCircleAudio;
+      v.play();
+      decoded.then(function (buf) {
+        if (v.paused) return;
+        stopCircleAudio();
+        var src = ctx.createBufferSource();
+        src.buffer = buf; src.connect(ctx.destination);
+        src.start(0, Math.min(v.currentTime, buf.duration));
+        circleAudio.src = src;
+      }).catch(function () { circleAudio.cache[url] = null; v.muted = false; }); // can't decode here (e.g. Safari + Opus): use the element's own sound
+    }
     function getMine() { try { return JSON.parse(localStorage.getItem('mubarak_wall_mine')) || {}; } catch (e) { return {}; } }
     function saveMine(m) { try { localStorage.setItem('mubarak_wall_mine', JSON.stringify(m)); } catch (e) {} }
     function renderReviews() {
@@ -3788,7 +3814,7 @@
         var circle = e.target.closest('.wall-circle');
         if (circle) {
           document.querySelectorAll('.wall-circle').forEach(function (v) { if (v !== circle) v.pause(); });
-          if (circle.paused) { circle.muted = false; circle.play(); } else circle.pause();
+          if (circle.paused) playCircle(circle); else circle.pause();
           return;
         }
         var del = e.target.closest('.review-delete');
