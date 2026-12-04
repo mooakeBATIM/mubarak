@@ -1434,6 +1434,15 @@
  "скоро": "жақында",
  "Привяжите Instagram, чтобы делать видеопосты на семейной стене из своих публикаций.": "Отбасылық қабырғада өз жарияланымдарыңыздан бейнепост жасау үшін Instagram-ды байланыстырыңыз.",
  "Подключить": "Қосу",
+ "Подключён:": "Қосылған:",
+ "Отключить": "Ажырату",
+ "Сначала войдите в аккаунт.": "Алдымен аккаунтқа кіріңіз.",
+ "Подключение Instagram ещё не настроено.": "Instagram қосылымы әлі бапталмаған.",
+ "Подключаем Instagram…": "Instagram қосылуда…",
+ "Instagram подключён!": "Instagram қосылды!",
+ "Не получилось подключить Instagram. Проверьте, что аккаунт профессиональный и вы добавлены тестировщиком.": "Instagram қосылмады. Аккаунт кәсіби екенін және сіз тестілеуші ретінде қосылғаныңызды тексеріңіз.",
+ "Вы отменили подключение Instagram.": "Сіз Instagram қосылымынан бас тарттыңыз.",
+ "Не получилось, попробуйте ещё раз.": "Болмады, қайталап көріңіз.",
  "Сделать видеопост из Инсты": "Инстадан бейнепост жасау",
  "Появится после привязки Instagram в аккаунте": "Аккаунтқа Instagram байланыстырылғаннан кейін пайда болады",
  "Вы пишете как": "Сіз мына атпен жазасыз:",
@@ -1838,9 +1847,12 @@
       <p class="acct-email" id="acctMail"></p>
       <label>Имя на стене<span class="acct-btn-row"><input type="text" id="acctNewName" maxlength="60"><button type="button" class="tree-btn" id="acctSaveName">Сохранить</button></span></label>
       <div class="acct-card">
-        <h4>Мой Instagram <span class="soon-badge">скоро</span></h4>
-        <p>Привяжите Instagram, чтобы делать видеопосты на семейной стене из своих публикаций.</p>
-        <button type="button" class="tree-btn" disabled>Подключить</button>
+        <h4>Мой Instagram</h4>
+        <p id="igInfo">Привяжите Instagram, чтобы делать видеопосты на семейной стене из своих публикаций.</p>
+        <p id="igLinked" hidden><span>Подключён:</span> <b id="igName"></b></p>
+        <button type="button" class="tree-btn" id="igConnect">Подключить</button>
+        <button type="button" class="tree-btn" id="igDisconnect" hidden>Отключить</button>
+        <p class="modal-error" id="igHint"></p>
       </div>
       <p class="modal-error" id="acctProfileHint"></p>
       <button type="button" class="tree-btn" id="acctLogout">Выйти</button>
@@ -4076,6 +4088,7 @@
           document.getElementById('acctMail').textContent = u.email;
           document.getElementById('acctNewName').value = acctName();
           document.getElementById('acctProfileHint').textContent = '';
+          igHint.textContent = ''; igRefresh();
         }
         err.textContent = '';
         openModal(modal);
@@ -4097,6 +4110,53 @@
         document.getElementById('reviewName').hidden = !!u;
         renderReviews();
       }
+      // ---- Instagram linking: OAuth code → Edge Function "instagram" (keeps the token server-side) ----
+      var IG_FN = 'https://pmlyyenkytrwbgckyaef.supabase.co/functions/v1/instagram';
+      var igHint = document.getElementById('igHint');
+      function igCall(body) {
+        return accessToken().then(function (t) {
+          return fetch(IG_FN, { method: 'POST', headers: Object.assign({ apikey: WALL_KEY, 'Content-Type': 'application/json' }, t ? { Authorization: 'Bearer ' + t } : {}), body: JSON.stringify(body) });
+        }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || ('ig ' + r.status)); return j; }); });
+      }
+      function igPaint(st) {
+        var on = !!(st && st.connected);
+        document.getElementById('igInfo').hidden = on;
+        document.getElementById('igLinked').hidden = !on;
+        document.getElementById('igName').textContent = on ? '@' + (st.username || '') : '';
+        document.getElementById('igConnect').hidden = on;
+        document.getElementById('igDisconnect').hidden = !on;
+      }
+      function igRefresh() { if (acctUser()) igCall({ action: 'status' }).then(igPaint).catch(function () { igPaint(null); }); }
+      document.getElementById('igConnect').addEventListener('click', function () {
+        if (!acctUser()) { igHint.textContent = 'Сначала войдите в аккаунт.'; return; }
+        var b = this; b.disabled = true; igHint.textContent = '';
+        igCall({ action: 'config' }).then(function (c) {
+          if (!c.ready) { igHint.textContent = 'Подключение Instagram ещё не настроено.'; return; }
+          var state = wallToken();
+          try { sessionStorage.setItem('ig_state', state); } catch (e) {}
+          location.href = 'https://www.instagram.com/oauth/authorize?' + new URLSearchParams({
+            client_id: c.app_id, redirect_uri: c.redirect_uri, response_type: 'code', scope: 'instagram_business_basic', state: state
+          }).toString();
+        }).catch(function () { igHint.textContent = 'Не получилось, попробуйте ещё раз.'; }).then(function () { b.disabled = false; });
+      });
+      document.getElementById('igDisconnect').addEventListener('click', function () {
+        igCall({ action: 'disconnect' }).then(igPaint).catch(function () { igHint.textContent = 'Не получилось, попробуйте ещё раз.'; });
+      });
+      // Back from Instagram: https://mubarak.christmas/?code=…&state=…#_ (or ?error=access_denied…)
+      (function () {
+        var q = new URLSearchParams(location.search), st = null;
+        if (!q.has('code') && !q.has('error')) return;
+        try { st = sessionStorage.getItem('ig_state'); sessionStorage.removeItem('ig_state'); } catch (e) {}
+        if (!st || q.get('state') !== st) return; // not our redirect
+        history.replaceState(null, '', location.pathname);
+        setTimeout(function () {
+          open();
+          if (q.has('error')) { igHint.textContent = 'Вы отменили подключение Instagram.'; return; }
+          igHint.textContent = 'Подключаем Instagram…';
+          igCall({ action: 'connect', code: q.get('code') }).then(function (s) { igPaint(s); igHint.textContent = 'Instagram подключён!'; })
+            .catch(function () { igHint.textContent = 'Не получилось подключить Instagram. Проверьте, что аккаунт профессиональный и вы добавлены тестировщиком.'; });
+        }, 0);
+      })();
       document.getElementById('acctBtn').addEventListener('click', open);
       document.getElementById('instaPlaque').addEventListener('click', open);
       modal.querySelectorAll('[data-acct-close]').forEach(function (b) { b.addEventListener('click', function () { closeModal(modal); }); });
