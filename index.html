@@ -1440,6 +1440,7 @@
  "Подключение Instagram ещё не настроено.": "Instagram қосылымы әлі бапталмаған.",
  "Подключаем Instagram…": "Instagram қосылуда…",
  "Instagram подключён!": "Instagram қосылды!",
+ "В выбранном портфолио нет Instagram-аккаунта: выберите аккаунт при входе.": "Таңдалған портфолиода Instagram аккаунты жоқ: кіру кезінде аккаунтты таңдаңыз.",
  "Не получилось подключить Instagram. Проверьте, что аккаунт профессиональный и вы добавлены тестировщиком.": "Instagram қосылмады. Аккаунт кәсіби екенін және сіз тестілеуші ретінде қосылғаныңызды тексеріңіз.",
  "Вы отменили подключение Instagram.": "Сіз Instagram қосылымынан бас тарттыңыз.",
  "Не получилось, попробуйте ещё раз.": "Болмады, қайталап көріңіз.",
@@ -4134,9 +4135,7 @@
           if (!c.ready) { igHint.textContent = 'Подключение Instagram ещё не настроено.'; return; }
           var state = wallToken();
           try { sessionStorage.setItem('ig_state', state); } catch (e) {}
-          location.href = 'https://www.instagram.com/oauth/authorize?' + new URLSearchParams({
-            client_id: c.app_id, redirect_uri: c.redirect_uri, response_type: 'code', scope: 'instagram_business_basic', state: state
-          }).toString();
+          location.href = c.login_url + '&state=' + encodeURIComponent(state);
         }).catch(function () { igHint.textContent = 'Не получилось, попробуйте ещё раз.'; }).then(function () { b.disabled = false; });
       });
       document.getElementById('igDisconnect').addEventListener('click', function () {
@@ -4154,7 +4153,7 @@
           if (q.has('error')) { igHint.textContent = 'Вы отменили подключение Instagram.'; return; }
           igHint.textContent = 'Подключаем Instagram…';
           igCall({ action: 'connect', code: q.get('code') }).then(function (s) { igPaint(s); igHint.textContent = 'Instagram подключён!'; })
-            .catch(function () { igHint.textContent = 'Не получилось подключить Instagram. Проверьте, что аккаунт профессиональный и вы добавлены тестировщиком.'; });
+            .catch(function (e) { igHint.textContent = e.message === 'no_instagram_account' ? 'В выбранном портфолио нет Instagram-аккаунта: выберите аккаунт при входе.' : 'Не получилось подключить Instagram. Проверьте, что аккаунт профессиональный и вы добавлены тестировщиком.'; });
         }, 0);
       })();
       document.getElementById('acctBtn').addEventListener('click', open);
