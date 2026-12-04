@@ -91,23 +91,28 @@ Deno.serve(async (req) => {
       const at = link.access_token;
 
       if (body.action === "media") {
-        const list = await get(`/${link.ig_user_id}/media`, { fields: "id,media_type,thumbnail_url,caption,timestamp", limit: "50", access_token: at });
-        const videos = (list.data ?? []).filter((m: any) => m.media_type === "VIDEO")
-          .map((m: any) => ({ id: m.id, thumb: m.thumbnail_url ?? null, caption: m.caption ?? "", timestamp: m.timestamp }));
-        return json({ videos });
+        const list = await get(`/${link.ig_user_id}/media`, { fields: "id,media_type,media_url,thumbnail_url,caption,timestamp", limit: "50", access_token: at });
+        const posts = (list.data ?? []).map((m: any) => ({
+          id: m.id, video: m.media_type === "VIDEO", thumb: m.thumbnail_url ?? m.media_url ?? null, caption: m.caption ?? "", timestamp: m.timestamp,
+        }));
+        return json({ posts, videos: posts.filter((p: any) => p.video) }); // videos: for pages cached before photo support
       }
 
-      // post: copy the video into Storage (Instagram media_url links expire) and add a wall message
+      // post: copy the photo/video into Storage (Instagram media_url links expire) and add a wall message.
+      // A carousel posts its first item.
       const mediaId = String(body.media_id ?? "").replace(/\D/g, "");
       if (!mediaId) return json({ error: "no_media" }, 400);
-      const m = await get(`/${mediaId}`, { fields: "id,media_type,media_url,caption,owner", access_token: at });
-      if (m.media_type !== "VIDEO" || !m.media_url || (m.owner?.id && String(m.owner.id) !== link.ig_user_id)) return json({ error: "not_a_video" }, 400);
-      const vid = await fetch(m.media_url);
+      const m = await get(`/${mediaId}`, { fields: "id,media_type,media_url,caption,owner,children{media_type,media_url}", access_token: at });
+      if (m.owner?.id && String(m.owner.id) !== link.ig_user_id) return json({ error: "not_yours" }, 403);
+      const item = m.media_type === "CAROUSEL_ALBUM" ? m.children?.data?.[0] ?? {} : m;
+      const isVideo = item.media_type === "VIDEO";
+      if (!item.media_url || !["VIDEO", "IMAGE"].includes(item.media_type)) return json({ error: "unsupported" }, 400);
+      const vid = await fetch(item.media_url);
       if (!vid.ok) throw new Error(`video download ${vid.status}`);
       const blob = await vid.blob();
       if (blob.size > MAX_VIDEO) return json({ error: "too_big" }, 413);
-      const path = `insta/${crypto.randomUUID()}.mp4`;
-      const up = await db.storage.from("wall-videos").upload(path, blob, { contentType: "video/mp4" });
+      const path = `insta/${crypto.randomUUID()}.${isVideo ? "mp4" : "jpg"}`; // the wall picks <video> or <img> by extension
+      const up = await db.storage.from("wall-videos").upload(path, blob, { contentType: isVideo ? "video/mp4" : "image/jpeg" });
       if (up.error) {
         if (/size|large/i.test(up.error.message)) return json({ error: "too_big" }, 413);
         throw up.error;
