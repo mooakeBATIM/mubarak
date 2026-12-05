@@ -11,8 +11,9 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const MODEL_URL = 'models/big-ben.glb';
 // Tuning for the model: which way its clock face looks, and where the dials sit (share of height).
-const FRONT_YAW = 0;          // radians added so the front face looks at +Z
-const CLOCK_Y = 0.6;          // dial centre height / tower height
+const CLOCK_MAT = /clock|dial|Material\.007/i; // dial material(s) in the GLB: they glow, and they set the framing
+const FRONT_YAW = 0;          // extra turn (radians) if a different face should end up in front
+let clockY = 0.6;             // dial centre height / tower height (measured from the model on load)
 const H = 10;                 // tower height in scene units after normalising
 const FLOOD = 3.2;            // warm floodlight strength
 const TARGET_DATE = new Date(2027, 0, 1, 0, 0, 0); // local midnight
@@ -53,9 +54,9 @@ function init() {
   scene.add(moon);
   const floods = [];
   [[1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(([sx, sz]) => {
-    const s = new THREE.SpotLight(0xffb15c, FLOOD, 0, Math.PI / 7, 0.65, 0);
+    const s = new THREE.SpotLight(0xffb15c, FLOOD, 0, Math.PI / 6, 0.7, 0);
     s.position.set(sx * 3.2, 0.2, sz * 3.2);
-    s.target.position.set(0, H * 0.62, 0);
+    s.target.position.set(0, H * 0.5, 0);
     scene.add(s, s.target);
     floods.push(s);
   });
@@ -89,32 +90,44 @@ function init() {
     note.hidden = false;
     loader.load(MODEL_URL, gltf => {
       const model = gltf.scene;
-      model.rotation.y = FRONT_YAW;
-      model.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(model);
-      const size = box.getSize(new THREE.Vector3());
-      const k = H / size.y;
-      model.scale.setScalar(k);
-      model.updateMatrixWorld(true);
-      box.setFromObject(model);
-      const c = box.getCenter(new THREE.Vector3());
-      model.position.x -= c.x;
-      model.position.z -= c.z;
-      model.position.y -= box.min.y;
-      towerWidth = Math.max(size.x, size.z) * k;
+      const clocks = [];
       model.traverse(o => {
         if (!o.isMesh) return;
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         mats.forEach(m => {
-          if (/clock|dial|face|glass|ciferblat/i.test(m.name || '') && m.emissive) {
-            m.emissive.set(0xffd27a);
-            m.emissiveIntensity = 1.2;
-            if (m.map && !m.emissiveMap) m.emissiveMap = m.map;
-          }
+          // no env map here: mirror-like metal only throws hot streaks from the floodlights
+          if (m.metalness > 0.3) m.roughness = Math.max(m.roughness, 0.5);
+          if (!CLOCK_MAT.test(m.name || '')) return;
+          clocks.push(o);
+          m.emissive = new THREE.Color(0xffd890);
+          m.emissiveMap = m.map;
+          m.emissiveIntensity = 1.6;
         });
       });
-      tower.add(model);
-      addDialGlow();
+      // normalise: height H, base on the ground, centred on the axis
+      let box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      model.scale.setScalar(H / size.y);
+      model.updateMatrixWorld(true);
+      box.setFromObject(model);
+      const c = box.getCenter(new THREE.Vector3());
+      model.position.set(-c.x, -box.min.y, -c.z);
+      model.updateMatrixWorld(true);
+      // turn the dial nearest to +Z so it looks straight at +Z (the final, frontal shot)
+      const centres = clocks.map(o => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()));
+      const pivot = new THREE.Group();
+      pivot.add(model);
+      if (centres.length) {
+        const front = centres.reduce((a, b) => (b.z > a.z ? b : a));
+        pivot.rotation.y = -Math.atan2(front.x, front.z) + FRONT_YAW;
+        clockY = centres.reduce((a, v) => a + v.y, 0) / centres.length / H;
+      } else pivot.rotation.y = FRONT_YAW;
+      pivot.updateMatrixWorld(true);
+      box = new THREE.Box3().setFromObject(pivot);
+      const sz = box.getSize(new THREE.Vector3());
+      towerWidth = Math.min(sz.x, sz.z);
+      tower.add(pivot);
+      addDialGlow(clocks.map(o => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3())));
       note.hidden = true;
       kick();
     }, undefined, err => {
@@ -126,20 +139,15 @@ function init() {
   }
 
   // soft additive glow in front of each dial, so faces read as lit from inside
-  function addDialGlow() {
+  function addDialGlow(centres) {
     const tex = glowTexture();
-    const y = H * CLOCK_Y;
-    const off = towerWidth / 2 + 0.05;
-    [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach(yaw => {
-      const mat = new THREE.SpriteMaterial({ map: tex, color: 0xffc865, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.45, fog: false });
+    centres.forEach(p => {
+      const out = new THREE.Vector3(p.x, 0, p.z).normalize();
+      const mat = new THREE.SpriteMaterial({ map: tex, color: 0xffc865, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.4, fog: false });
       const s = new THREE.Sprite(mat);
-      s.position.set(Math.sin(yaw) * off, y, Math.cos(yaw) * off);
+      s.position.copy(p).addScaledVector(out, 0.08);
       s.scale.setScalar(towerWidth * 0.95);
       tower.add(s);
-      const l = new THREE.PointLight(0xffc670, 1.4, towerWidth * 1.6, 0);
-      l.position.copy(s.position).multiplyScalar(1.05);
-      l.position.y = y;
-      tower.add(l);
     });
   }
 
@@ -150,11 +158,11 @@ function init() {
   const lerp = (a, b, t) => a + (b - a) * t;
 
   function finalFrame() {
-    // tower takes the lower ~52% of the frame, the countdown lives above the spire
+    // tower takes the lower ~60% of the frame, the countdown lives above the spire
     const vFov = THREE.MathUtils.degToRad(camera.fov);
     const tan = Math.tan(vFov / 2);
-    const viewH = Math.max(H / 0.52, (towerWidth * 3.2) / camera.aspect);
-    return { dist: viewH / 2 / tan, ty: 0.45 * viewH } // base sits ~6% above the bottom edge;
+    const viewH = Math.max(H / 0.6, (towerWidth * 3.2) / camera.aspect);
+    return { dist: viewH / 2 / tan, ty: 0.46 * viewH } // base sits ~4% above the bottom edge;
   }
 
   function placeCamera() {
@@ -164,8 +172,8 @@ function init() {
     const startDist = Math.max(towerWidth * 3.4, H * 0.3);
     const dist = Math.exp(lerp(Math.log(startDist), Math.log(end.dist), e));
     const angle = THREE.MathUtils.degToRad(45) * (1 - e);
-    const ty = lerp(H * CLOCK_Y, end.ty, e);
-    const cy = lerp(H * CLOCK_Y - towerWidth * 0.55, end.ty, e);
+    const ty = lerp(H * clockY, end.ty, e);
+    const cy = lerp(H * clockY - towerWidth * 0.55, end.ty, e);
     camera.position.set(Math.sin(angle) * dist, cy, Math.cos(angle) * dist);
     camera.lookAt(tmp.set(0, ty, 0));
     camera.updateMatrixWorld();
