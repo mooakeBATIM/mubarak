@@ -765,6 +765,7 @@
   .insta-plaque .soon-badge { margin-left: auto; flex: none; }
   .wall-insta-wrap { position: relative; width: 100%; max-width: 320px; margin-top: 10px; cursor: pointer; }
   .wall-insta-wrap .wall-insta { margin-top: 0; }
+  .wall-vol { display: block; width: 100%; max-width: 320px; margin-top: 8px; accent-color: var(--ink); cursor: pointer; }
   .wall-play { position: absolute; inset: 0; margin: auto; width: 56px; height: 56px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; pointer-events: none; }
   .wall-insta-wrap.is-playing .wall-play { display: none; }
   .wall-insta { display: block; width: 100%; max-width: 320px; max-height: 480px; margin-top: 10px; border-radius: 14px; background: #000; }
@@ -4001,12 +4002,16 @@
     var VIDEO_URL = 'https://pmlyyenkytrwbgckyaef.supabase.co/storage/v1/object/';
     // Circle sound goes through Web Audio, not the <video> element: on some desktop Chrome setups
     // phone-recorded mp4 (H.264 + Opus) plays silently in the element while the same file decodes fine.
-    var circleAudio = { ctx: null, src: null, cache: {} };
+    var circleAudio = { ctx: null, src: null, gain: null, cur: null, cache: {}, vol: 1 };
+    try { var savedVol = parseFloat(localStorage.getItem('mubarak_wall_vol')); if (savedVol >= 0 && savedVol <= 1) circleAudio.vol = savedVol; } catch (e) {}
+    // the volume slider belongs to Instagram videos only; circles always play at full volume
+    function applyVol() { if (circleAudio.gain && circleAudio.cur) circleAudio.gain.gain.value = circleAudio.cur.classList.contains('wall-insta') ? circleAudio.vol : 1; }
     function stopCircleAudio() { if (circleAudio.src) { try { circleAudio.src.stop(); } catch (e) {} circleAudio.src = null; } }
     function playCircle(v) {
       var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) { v.muted = false; v.play(); return; }
+      if (!AC) { v.muted = false; v.volume = circleAudio.vol; v.play(); return; }
       var ctx = circleAudio.ctx || (circleAudio.ctx = new AC());
+      if (!circleAudio.gain) { circleAudio.gain = ctx.createGain(); circleAudio.gain.connect(ctx.destination); }
       if (ctx.state === 'suspended') ctx.resume();
       var url = v.currentSrc.split('#')[0];
       var decoded = circleAudio.cache[url] || (circleAudio.cache[url] = fetch(url)
@@ -4020,10 +4025,11 @@
         if (v.paused) return;
         stopCircleAudio();
         var src = ctx.createBufferSource();
-        src.buffer = buf; src.connect(ctx.destination);
+        src.buffer = buf; src.connect(circleAudio.gain);
+        circleAudio.cur = v; applyVol();
         src.start(0, Math.min(v.currentTime, buf.duration));
         circleAudio.src = src;
-      }).catch(function () { circleAudio.cache[url] = null; v.muted = false; }); // can't decode here (e.g. Safari + Opus): use the element's own sound
+      }).catch(function () { circleAudio.cache[url] = null; v.muted = false; v.volume = v.classList.contains('wall-insta') ? circleAudio.vol : 1; }); // can't decode here (e.g. Safari + Opus): use the element's own sound
     }
     function getMine() { try { return JSON.parse(localStorage.getItem('mubarak_wall_mine')) || {}; } catch (e) { return {}; } }
     function saveMine(m) { try { localStorage.setItem('mubarak_wall_mine', JSON.stringify(m)); } catch (e) {} }
@@ -4040,7 +4046,7 @@
               '<span class="review-item-time">' + new Date(r.created_at).toLocaleDateString('ru-RU') + '</span></div>' +
               (r.text ? '<p class="review-item-text">' + escapeHtml(r.text) + '</p>' : '') +
               (r.video_path && /^insta\/.+\.jpg$/.test(r.video_path) ? '<img class="wall-insta" loading="lazy" alt="" src="' + VIDEO_URL + 'public/wall-videos/' + r.video_path.split('/').map(encodeURIComponent).join('/') + '">' :
-               r.video_path && r.video_path.indexOf('insta/') === 0 ? '<div class="wall-insta-wrap"><video class="wall-insta" playsinline preload="metadata" src="' + VIDEO_URL + 'public/wall-videos/' + r.video_path.split('/').map(encodeURIComponent).join('/') + '#t=0.1"></video><span class="wall-play">▶</span></div>' :
+               r.video_path && r.video_path.indexOf('insta/') === 0 ? '<div class="wall-insta-wrap"><video class="wall-insta" playsinline preload="metadata" src="' + VIDEO_URL + 'public/wall-videos/' + r.video_path.split('/').map(encodeURIComponent).join('/') + '#t=0.1"></video><span class="wall-play">▶</span></div><input type="range" class="wall-vol" min="0" max="1" step="0.05" value="' + circleAudio.vol + '" aria-label="Громкость">' :
                r.video_path ? '<video class="wall-circle" playsinline preload="metadata" src="' + VIDEO_URL + 'public/wall-videos/' + encodeURIComponent(r.video_path) + '#t=0.1"></video>' : '') +
               (mine[r.id] || (me && r.user_id === me.id) ? '<button type="button" class="review-delete" data-id="' + r.id + '">Удалить</button>' : '') +
             '</div>';
@@ -4063,6 +4069,7 @@
       var btn = document.getElementById('reviewSubmit');
       document.getElementById('reviewList').addEventListener('click', function (e) {
         // circles and Instagram videos both play their sound through Web Audio (see playCircle)
+        if (e.target.closest('.wall-vol')) return;
         var wrap = e.target.closest('.wall-insta-wrap');
         var circle = e.target.closest('.wall-circle') || (wrap && wrap.querySelector('.wall-insta'));
         if (circle) {
@@ -4079,6 +4086,14 @@
         wallFetch(req).then(function () {
           delete mine[id]; saveMine(mine); renderReviews();
         }).catch(function () { del.disabled = false; document.getElementById('reviewHint').textContent = 'Не удалось удалить, попробуйте ещё раз.'; });
+      });
+      document.getElementById('reviewList').addEventListener('input', function (e) {
+        if (!e.target.classList.contains('wall-vol')) return;
+        circleAudio.vol = +e.target.value;
+        try { localStorage.setItem('mubarak_wall_vol', circleAudio.vol); } catch (x) {}
+        document.querySelectorAll('.wall-vol').forEach(function (r) { r.value = circleAudio.vol; });
+        document.querySelectorAll('.wall-insta').forEach(function (v) { v.volume = circleAudio.vol; });
+        applyVol();
       });
       ['play', 'pause', 'ended'].forEach(function (t) {
         document.getElementById('reviewList').addEventListener(t, function (e) {
