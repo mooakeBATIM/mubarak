@@ -1,5 +1,11 @@
 <meta charset="utf-8">
 <script>if (location.protocol === 'http:' && !/^(localhost|127\.)/.test(location.hostname)) location.replace('https:' + location.href.slice(5));</script>
+<script>
+  // login page comes first: no account session -> login.html (also after logout or an expired session)
+  function mubarakGate() { var s = null; try { s = localStorage.getItem('mubarak_session'); } catch (e) {} if (!s) location.replace('login.html'); }
+  mubarakGate();
+  document.addEventListener('acctchange', mubarakGate);
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Семья Мубарак</title>
 <style>
