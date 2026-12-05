@@ -1,5 +1,6 @@
 // Final section: scroll-driven 3D Big Ben + New Year countdown.
-// Three.js scene, camera dolly-out + orbit scrubbed by GSAP ScrollTrigger.
+// Three.js scene (tower, streets with traffic, snow), camera keyframes pinned by GSAP ScrollTrigger;
+// the camera eases toward the scroll target with lag, banks into moves and leans to the cursor.
 // The model is a real GLB at MODEL_URL; without it the section says where to put it.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -8,6 +9,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const MODEL_URL = 'models/big-ben.glb';
 // Tuning for the model: which way its clock face looks, and where the dials sit (share of height).
@@ -37,26 +39,44 @@ function init() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
     const HORIZON = 0x1c2d5c;
-  scene.fog = new THREE.FogExp2(HORIZON, 0.016);
+  scene.fog = new THREE.FogExp2(HORIZON, 0.011);
 
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 600);
 
   scene.add(makeSky(HORIZON));
-  scene.add(makeGround());
+  // soft studio reflections so stone, metal and the roof read as detailed, not flat
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.18;
+  const city = makeCity(scene, mobile);
 
   // moon-ish cool key + dim sky fill; warm floodlights from the ground
   scene.add(new THREE.HemisphereLight(0x4a64a8, 0x0b0d14, 0.55));
-  const moon = new THREE.DirectionalLight(0x8fa8ff, 0.6);
-  moon.position.set(-20, 30, 10);
+  const moon = new THREE.DirectionalLight(0x9fb4ff, 0.9);
+  moon.position.set(-14, 26, 9);
+  moon.castShadow = true;
+  moon.shadow.mapSize.setScalar(mobile ? 1024 : 2048);
+  Object.assign(moon.shadow.camera, { left: -9, right: 9, top: 13, bottom: -2, near: 1, far: 70 });
+  moon.shadow.bias = -0.0004;
+  moon.shadow.normalBias = 0.02;
   scene.add(moon);
   const floods = [];
   [[1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(([sx, sz]) => {
     const s = new THREE.SpotLight(0xffb15c, FLOOD, 0, Math.PI / 6, 0.7, 0);
     s.position.set(sx * 3.2, 0.2, sz * 3.2);
     s.target.position.set(0, H * 0.5, 0);
+    // one floodlight casts shadows: buttresses and ledges throw lines up the shaft
+    if (sx === 1 && sz === 1) {
+      s.castShadow = true;
+      s.shadow.mapSize.setScalar(mobile ? 512 : 1024);
+      s.shadow.bias = -0.0006;
+      s.shadow.camera.near = 0.5;
+      s.shadow.camera.far = H * 1.5;
+    }
     scene.add(s, s.target);
     floods.push(s);
   });
@@ -93,10 +113,12 @@ function init() {
       const clocks = [];
       model.traverse(o => {
         if (!o.isMesh) return;
+        o.castShadow = o.receiveShadow = true;
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         mats.forEach(m => {
-          // no env map here: mirror-like metal only throws hot streaks from the floodlights
-          if (m.metalness > 0.3) m.roughness = Math.max(m.roughness, 0.5);
+          // near-mirror metal only throws hot streaks from the floodlights
+          if (m.metalness > 0.3) m.roughness = Math.max(m.roughness, 0.42);
+          m.side = THREE.FrontSide; // double-sided faces break shadow maps (acne on both sides)
           if (!CLOCK_MAT.test(m.name || '')) return;
           clocks.push(o);
           m.emissive = new THREE.Color(0xffd890);
@@ -152,30 +174,71 @@ function init() {
   }
 
   // ---------- camera path ----------
-  const state = { p: 0 };
+  // Keyframes like a shot list; the camera holds at each, flies in between (ease in-out),
+  // dips toward the street mid-move and catches up to the scroll with lag.
   const tmp = new THREE.Vector3();
-  const smooth = t => t * t * (3 - 2 * t);
   const lerp = (a, b, t) => a + (b - a) * t;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const DEG = Math.PI / 180;
 
   function finalFrame() {
     // tower takes the lower ~60% of the frame, the countdown lives above the spire
-    const vFov = THREE.MathUtils.degToRad(camera.fov);
-    const tan = Math.tan(vFov / 2);
+    const tan = Math.tan(camera.fov * DEG / 2);
     const viewH = Math.max(H / 0.6, (towerWidth * 3.2) / camera.aspect);
-    return { dist: viewH / 2 / tan, ty: 0.46 * viewH } // base sits ~4% above the bottom edge;
+    return { dist: viewH / 2 / tan, ty: 0.46 * viewH }; // base sits ~4% above the bottom edge
   }
-
-  function placeCamera() {
-    const p = state.p;
-    const e = smooth(p);
+  function keys() {
     const end = finalFrame();
-    const startDist = Math.max(towerWidth * 3.4, H * 0.3);
-    const dist = Math.exp(lerp(Math.log(startDist), Math.log(end.dist), e));
-    const angle = THREE.MathUtils.degToRad(45) * (1 - e);
-    const ty = lerp(H * clockY, end.ty, e);
-    const cy = lerp(H * clockY - towerWidth * 0.55, end.ty, e);
-    camera.position.set(Math.sin(angle) * dist, cy, Math.cos(angle) * dist);
-    camera.lookAt(tmp.set(0, ty, 0));
+    const cY = H * clockY;
+    return [
+      // 0: close on the dials, 45° so two faces show
+      { a: 45, d: Math.max(towerWidth * 3.4, H * 0.3), ty: cY, cy: cY - towerWidth * 0.55, roll: 0 },
+      // 1: swoop down over the street: traffic and lamps below, the tower rising out of the city
+      { a: 34, d: H * 1.5, ty: H * 0.42, cy: H * 0.3, roll: -3 },
+      // 2: rise and pull back, the city opens up, angle closing
+      { a: 14, d: end.dist * 0.72, ty: H * 0.52, cy: H * 0.42, roll: 2 },
+      // 3: frontal and symmetric, room for the countdown above
+      { a: 0, d: end.dist, ty: end.ty, cy: end.ty, roll: 0 }
+    ];
+  }
+  function targetAt(p) {
+    const K = keys();
+    const x = clamp(p, 0, 1) * (K.length - 1);
+    const i = Math.min(K.length - 2, Math.floor(x)), f = x - i;
+    const t = ease(clamp((f - 0.12) / 0.76, 0, 1));
+    const A = K[i], B = K[i + 1], m = Math.sin(t * Math.PI);
+    return {
+      a: lerp(A.a, B.a, t),
+      d: Math.exp(lerp(Math.log(A.d), Math.log(B.d), t)),
+      ty: lerp(A.ty, B.ty, t),
+      cy: lerp(A.cy, B.cy, t) - m * H * 0.05, // the dip mid-move
+      roll: lerp(A.roll, B.roll, t),
+      moving: m
+    };
+  }
+  const state = { p: 0 };
+  const cur = targetAt(0);
+  const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
+  if (!mobile) addEventListener('pointermove', e => { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = 1 - e.clientY / innerHeight * 2; }, { passive: true });
+
+  function placeCamera(dt, t) {
+    const tg = targetAt(state.p);
+    const k = reduced ? 1 : 1 - Math.exp(-dt * 3.2);
+    const prevA = cur.a;
+    ['a', 'd', 'ty', 'cy', 'roll', 'moving'].forEach(n => { cur[n] += (tg[n] - cur[n]) * k; });
+    const va = dt > 0 ? (cur.a - prevA) / dt : 0;
+    const km = 1 - Math.exp(-dt * 2);
+    mouse.sx += (mouse.x - mouse.sx) * km;
+    mouse.sy += (mouse.y - mouse.sy) * km;
+    // the lean to the cursor and the hand-held float fade out on the final frontal frame
+    const free = reduced ? 0 : 1 - clamp((state.p - 0.85) / 0.15, 0, 1);
+    const hover = (Math.sin(t * 0.7) * 0.6 + Math.sin(t * 1.3) * 0.25) * free;
+    const angle = (cur.a + mouse.sx * 4 * free) * DEG;
+    camera.position.set(Math.sin(angle) * cur.d, cur.cy + (hover * 0.04 + mouse.sy * 0.25 * free) * H * 0.1, Math.cos(angle) * cur.d);
+    camera.lookAt(tmp.set(0, cur.ty, 0));
+    // bank into the orbit like a drone
+    camera.rotateZ((cur.roll + clamp(va * 0.6, -6, 6) + hover * 0.6) * DEG);
     camera.updateMatrixWorld();
   }
 
@@ -196,10 +259,12 @@ function init() {
   const clock = new THREE.Clock();
   function frame() {
     raf = 0;
-    const t = clock.getElapsedTime();
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const t = clock.elapsedTime;
     snow.material.uniforms.uTime.value = reduced ? 0 : t;
+    city.update(reduced ? 0 : t);
     floods.forEach((s, i) => { s.intensity = FLOOD * (0.96 + 0.04 * Math.sin(t * 1.3 + i)); });
-    placeCamera();
+    placeCamera(dt, t);
     composer.render();
     if (visible && !reduced) raf = requestAnimationFrame(frame);
   }
@@ -230,7 +295,7 @@ function init() {
       start: 'top top',
       end: () => '+=' + Math.round(innerHeight * (mobile ? 2.6 : 3.2)),
       pin: stage,
-      scrub: 1,
+      scrub: true, // the camera adds its own lag (see placeCamera)
       anticipatePin: 1,
       invalidateOnRefresh: true,
       onUpdate: self => { if (reduced) kick(); }
@@ -248,7 +313,7 @@ function init() {
   new ResizeObserver(() => { clearTimeout(refreshT); refreshT = setTimeout(() => ST.refresh(), 200); })
     .observe(document.querySelector('.page') || document.body);
 
-  placeCamera();
+  placeCamera(0, 0);
   resize();
 }
 
@@ -282,13 +347,204 @@ function makeSky(horizonHex) {
   return new THREE.Mesh(geo, mat);
 }
 
-function makeGround() {
-  const g = new THREE.Mesh(
-    new THREE.CircleGeometry(220, 48),
-    new THREE.MeshStandardMaterial({ color: 0x1b2233, roughness: 0.95, metalness: 0 })
-  );
-  g.rotation.x = -Math.PI / 2;
+// ---------- Westminster-ish night city: roads, river, lamps, lit blocks, moving traffic ----------
+// Scale: H = 10 units ≈ 96 m, so 1 unit ≈ 10 m. Everything is instanced: a handful of draw calls.
+function makeCity(scene, mobile) {
+  const ROAD_W = 1.6, RIVER_X0 = 8, RIVER_X1 = 22;
+  const roads = [ // axis, fixed coordinate, from, to
+    { ax: 'x', c: 3.2, from: -70, to: 70 },   // in front of the tower, runs over the bridge
+    { ax: 'z', c: 3.2, from: -70, to: 2.4 },  // beside it, up to the junction
+    { ax: 'x', c: -6, from: -70, to: RIVER_X0 - 0.5 },
+    { ax: 'z', c: -5.5, from: -70, to: 2.4 }
+  ];
+  const onRoad = (x, z, pad) => roads.some(r => r.ax === 'x'
+    ? Math.abs(z - r.c) < ROAD_W / 2 + pad && x > r.from - pad && x < r.to + pad
+    : Math.abs(x - r.c) < ROAD_W / 2 + pad && z > r.from - pad && z < r.to + pad);
+
+  // ground: snow-dusted pavement; a stone plaza under the tower
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x2b3343, roughness: 0.9 }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+  const plaza = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), new THREE.MeshStandardMaterial({ color: 0x4a4744, roughness: 0.8 }));
+  plaza.rotation.x = -Math.PI / 2;
+  plaza.position.y = 0.005;
+  plaza.receiveShadow = true;
+  scene.add(plaza);
+
+  // roads with lane markings
+  const roadTex = canvasTex(64, 256, g => {
+    g.fillStyle = '#16181d'; g.fillRect(0, 0, 64, 256);
+    g.fillStyle = '#9a8f78'; g.fillRect(31, 0, 2, 120);           // dashed centre line
+    g.fillStyle = '#6f6a5e'; g.fillRect(3, 0, 2, 256); g.fillRect(59, 0, 2, 256); // edges
+  });
+  roadTex.wrapT = THREE.RepeatWrapping;
+  roads.forEach(r => {
+    const len = r.to - r.from;
+    const tex = roadTex.clone();
+    tex.repeat.set(1, len / 4);
+    tex.needsUpdate = true;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, len), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.1 }));
+    m.rotation.x = -Math.PI / 2;
+    if (r.ax === 'x') { m.rotation.z = Math.PI / 2; m.position.set((r.from + r.to) / 2, 0.01, r.c); }
+    else m.position.set(r.c, 0.01, (r.from + r.to) / 2);
+    m.receiveShadow = true;
+    scene.add(m);
+  });
+
+  // the Thames: dark, glossy, picks up the lights; a bridge carries the front road across
+  const river = new THREE.Mesh(new THREE.PlaneGeometry(RIVER_X1 - RIVER_X0, 400),
+    new THREE.MeshStandardMaterial({ color: 0x14233f, roughness: 0.22, metalness: 0.55 }));
+  river.rotation.x = -Math.PI / 2;
+  river.position.set((RIVER_X0 + RIVER_X1) / 2, 0.02, 0);
+  scene.add(river);
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(RIVER_X1 - RIVER_X0 + 1, 0.12, ROAD_W + 0.5), new THREE.MeshStandardMaterial({ color: 0x2f4a3c, roughness: 0.6 }));
+  bridge.position.set((RIVER_X0 + RIVER_X1) / 2, 0.0, 3.2);
+  scene.add(bridge);
+
+  // city blocks on a grid, kept off the roads, the river, the plaza and the frontal sight line.
+  // Windows are drawn in the shader from world position, so every building gets the same
+  // floor height and window size whatever its proportions.
+  const blockMat = new THREE.MeshStandardMaterial({ color: 0x4d463f, roughness: 0.85 });
+  blockMat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvec4 wp4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwp4 = instanceMatrix * wp4;\n#endif\nwp4 = modelMatrix * wp4; vWP = wp4.xyz;\nvWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;\nfloat h21(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float side = abs(vWN.x) > 0.5 ? vWP.z : vWP.x;
+        vec2 g = vec2(side / 0.26, vWP.y / 0.34);
+        vec2 cell = floor(g), f = fract(g);
+        float win = step(0.28, f.x) * step(f.x, 0.78) * step(0.3, f.y) * step(f.y, 0.85);
+        float lit = step(0.6, h21(cell + floor(vWP.xz * 0.37))) * step(0.12, vWP.y) * (1.0 - step(0.5, vWN.y));
+        float warm = h21(cell * 1.7);
+        diffuseColor.rgb *= 1.0 - 0.55 * win;
+        totalEmissiveRadiance += win * lit * mix(vec3(1.0, 0.62, 0.3), vec3(1.0, 0.85, 0.6), warm) * (0.45 + 0.45 * warm);`);
+  };
+  const lots = [];
+  const CELL = 3.4;
+  for (let gx = -18; gx <= 18; gx++) for (let gz = -18; gz <= 18; gz++) {
+    const x = gx * CELL + 1.1, z = gz * CELL - 0.6, r = 1.35;
+    if (Math.abs(x) < 3 + r && Math.abs(z) < 3 + r) continue;          // tower plaza
+    if (x + r > RIVER_X0 - 0.3 && x - r < RIVER_X1 + 0.3) continue;      // river
+    if (Math.abs(x) < 4.8 + r && z > 0) continue;                         // frontal sight line
+    if (onRoad(x, z, r + 0.3)) continue;
+    if (Math.hypot(x, z) > 62) continue;
+    lots.push([x, z]);
+  }
+  if (mobile) lots.splice(0, lots.length, ...lots.filter(([x, z]) => Math.hypot(x, z) < 40));
+  const blocks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), blockMat, lots.length);
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3();
+  lots.forEach(([x, z], i) => {
+    const near = Math.hypot(x, z) < 14;
+    const floors = 3 + Math.floor(Math.random() * (near ? 5 : 10));
+    blocks.setMatrixAt(i, M.compose(P.set(x, 0, z), Q.identity(), S.set(2.3 + Math.random() * 0.6, floors * 0.34 + 0.1, 2.3 + Math.random() * 0.6)));
+  });
+  blocks.receiveShadow = true;
+  scene.add(blocks);
+
+  // street lamps: dark poles, warm bulbs (bloom makes them glow), soft pools of light on the road
+  const lampSpots = [];
+  roads.forEach(r => {
+    for (let u = r.from + 1; u < r.to - 0.5; u += 2.4) for (const side of [-1, 1]) {
+      const off = side * (ROAD_W / 2 + 0.18);
+      const x = r.ax === 'x' ? u : r.c + off, z = r.ax === 'x' ? r.c + off : u;
+      if (Math.abs(x) < 2.6 && Math.abs(z) < 2.6) continue;
+      if (x > RIVER_X0 && x < RIVER_X1 && r.ax !== 'x') continue;
+      lampSpots.push([x, z]);
+    }
+  });
+  if (mobile) lampSpots.splice(0, lampSpots.length, ...lampSpots.filter((_, i) => i % 2 === 0));
+  const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.018, 0.026, 0.55, 5).translate(0, 0.275, 0),
+    new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.5, metalness: 0.6 }), lampSpots.length);
+  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 8, 6).translate(0, 0.58, 0),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.3, 1.2) }), lampSpots.length);
+  const pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.3, 1.3).rotateX(-Math.PI / 2).translate(0, 0.02, 0),
+    new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffb466, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false }), lampSpots.length);
+  lampSpots.forEach(([x, z], i) => {
+    M.makeTranslation(x, 0, z);
+    poles.setMatrixAt(i, M); bulbs.setMatrixAt(i, M); pool.setMatrixAt(i, M);
+  });
+  scene.add(poles, bulbs, pool);
+
+  // traffic: two lanes per road, cars loop along their lane
+  const carGeo = mergeBoxes([[0.46, 0.1, 0.2, 0, 0.075, 0], [0.26, 0.08, 0.18, -0.03, 0.16, 0]]);
+  const headGeo = mergeBoxes([[0.02, 0.03, 0.04, 0.235, 0.09, 0.06], [0.02, 0.03, 0.04, 0.235, 0.09, -0.06]]);
+  const tailGeo = mergeBoxes([[0.02, 0.025, 0.05, -0.235, 0.095, 0.06], [0.02, 0.025, 0.05, -0.235, 0.095, -0.06]]);
+  const beamGeo = new THREE.PlaneGeometry(1.1, 0.5).rotateX(-Math.PI / 2).translate(0.8, 0.025, 0);
+  const lanes = [];
+  roads.forEach(r => [-1, 1].forEach(dir => lanes.push({ r, dir, off: -dir * ROAD_W * 0.22 })));
+  const perLane = mobile ? 5 : 9;
+  const cars = [];
+  lanes.forEach(l => {
+    const len = l.r.to - l.r.from;
+    for (let i = 0; i < perLane; i++) cars.push({ l, len, s0: (i + Math.random() * 0.6) * len / perLane, v: 1.4 + Math.random() * 1.4 });
+  });
+  const palette = [0x15161a, 0x5a1614, 0xd8d6d0, 0x23304a, 0x2b2b2e, 0x6d6a62, 0x10351f];
+  const body = new THREE.InstancedMesh(carGeo, new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.5 }), cars.length);
+  const heads = new THREE.InstancedMesh(headGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 6.5, 5.4) }), cars.length);
+  const tails = new THREE.InstancedMesh(tailGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.25, 0.15) }), cars.length);
+  const beams = new THREE.InstancedMesh(beamGeo, new THREE.MeshBasicMaterial({ map: beamTexture(), color: 0xfff1d0, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }), cars.length);
+  const col = new THREE.Color();
+  cars.forEach((c, i) => body.setColorAt(i, col.set(palette[i % palette.length])));
+  [body, heads, tails, beams].forEach(m => { m.frustumCulled = false; scene.add(m); });
+  body.castShadow = true;
+
+  function update(t) {
+    cars.forEach((c, i) => {
+      const { r, dir, off } = c.l;
+      const u = r.from + ((c.s0 + c.v * t) % c.len);
+      const along = dir > 0 ? u : r.to - (u - r.from);
+      const x = r.ax === 'x' ? along : r.c + off;
+      const z = r.ax === 'x' ? r.c + off : along;
+      const yaw = r.ax === 'x' ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? -Math.PI / 2 : Math.PI / 2);
+      const y = r.ax === 'x' && x > RIVER_X0 && x < RIVER_X1 ? 0.06 : 0;
+      M.compose(P.set(x, y, z), Q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw), S.setScalar(1.35)); // a touch oversized so traffic reads from afar
+      body.setMatrixAt(i, M); heads.setMatrixAt(i, M); tails.setMatrixAt(i, M); beams.setMatrixAt(i, M);
+    });
+    [body, heads, tails, beams].forEach(m => { m.instanceMatrix.needsUpdate = true; });
+  }
+  update(0);
+  return { update };
+}
+
+function mergeBoxes(list) {
+  // a few boxes as one geometry (no BufferGeometryUtils needed for this)
+  const pos = [], nor = [], idx = [];
+  list.forEach(([w, h, d, x, y, z]) => {
+    const g = new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    const base = pos.length / 3;
+    pos.push(...g.attributes.position.array);
+    nor.push(...g.attributes.normal.array);
+    idx.push(...Array.from(g.index.array, i => i + base));
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
   return g;
+}
+
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+function beamTexture() {
+  // headlight cone on the asphalt: bright at the car, fading forward and to the sides
+  return canvasTex(128, 64, g => {
+    const grd = g.createLinearGradient(0, 0, 128, 0);
+    grd.addColorStop(0, 'rgba(255,240,210,0.9)');
+    grd.addColorStop(1, 'rgba(255,240,210,0)');
+    g.fillStyle = grd;
+    g.beginPath(); g.moveTo(0, 28); g.lineTo(128, 0); g.lineTo(128, 64); g.lineTo(0, 36); g.closePath(); g.fill();
+  });
 }
 
 function makeSnow(count) {
