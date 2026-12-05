@@ -1,5 +1,5 @@
 // Final section: scroll-driven 3D Big Ben + New Year countdown.
-// Three.js scene (tower, streets with traffic, snow), camera keyframes scrubbed by GSAP ScrollTrigger;
+// Three.js scene (tower, streets with traffic, snow), camera keyframes scrubbed by scroll progress;
 // the camera eases toward the scroll target with lag, banks into moves and leans to the cursor.
 // The model is a real GLB at MODEL_URL; without it the section says where to put it.
 import * as THREE from 'three';
@@ -278,30 +278,20 @@ function init() {
     if (visible) kick();
   }, { rootMargin: '120% 0px 120% 0px' }).observe(section);
 
-  // ---------- scroll: sticky stage + scrub ----------
-  // The stage is pinned by CSS (position: sticky inside a tall section), not by ScrollTrigger's pin:
-  // a JS pin could get stuck as a fixed layer over the wall when the page height changed
-  // (e.g. after posting a message) and ScrollTrigger refreshed mid-scroll.
-  const gsap = window.gsap, ST = window.ScrollTrigger;
-  if (!gsap || !ST) {
+  // ---------- scroll: sticky stage + progress from the section's own position ----------
+  // The stage sticks by CSS (position: sticky inside a tall section). Progress is read straight
+  // from the section's rectangle on every scroll: nothing to measure in advance, so nothing goes
+  // stale when the wall above grows. (ScrollTrigger's pin and refresh() broke here: index.html
+  // renders in quirks mode, where it measured the page with the wrong scroll offset.)
+  const gsap = window.gsap;
+  if (!gsap) {
     note.textContent = 'Не загрузилась анимация (GSAP). Обновите страницу.';
     note.hidden = false;
     return;
   }
-  gsap.registerPlugin(ST);
   gsap.set(timerWrap, { autoAlpha: 0, y: 30 });
   let shown = false;
-  const tl = gsap.timeline({
-    defaults: { ease: 'none' },
-    scrollTrigger: {
-      trigger: section,
-      start: 'top top',
-      end: 'bottom bottom',
-      scrub: true, // the camera adds its own lag (see placeCamera)
-      invalidateOnRefresh: true,
-      onUpdate: self => { if (reduced) kick(); }
-    }
-  });
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'none' } });
   tl.to(state, { p: 1, duration: 1, onUpdate: kick })
     .to(timerWrap, {
       autoAlpha: 1, y: 0, duration: 0.18, ease: 'power2.out',
@@ -309,16 +299,15 @@ function init() {
     }, 0.9)
     .to({}, { duration: 0.12 }); // a short hold on the final frame before the page moves on
 
-  // refresh() jumps the scroll to 0 and back to measure; with html { scroll-behavior: smooth }
-  // that jump becomes an animation and the measurements go wrong. Make it instant while it runs.
-  const root = document.documentElement;
-  ST.addEventListener('refreshInit', () => { root.style.scrollBehavior = 'auto'; });
-  ST.addEventListener('refresh', () => { root.style.scrollBehavior = ''; });
-
-  // sections above (wall, photos) load late and change height: keep the scrub range right
-  let refreshT = 0;
-  new ResizeObserver(() => { clearTimeout(refreshT); refreshT = setTimeout(() => ST.refresh(), 200); })
-    .observe(document.querySelector('.page') || document.body);
+  function syncScroll() {
+    const r = section.getBoundingClientRect();
+    const span = r.height - innerHeight;
+    const p = span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 0;
+    if (p !== tl.progress()) { tl.progress(p); kick(); }
+  }
+  addEventListener('scroll', syncScroll, { passive: true });
+  addEventListener('resize', syncScroll);
+  syncScroll();
 
   placeCamera(0, 0);
   resize();
