@@ -1118,6 +1118,49 @@
   .tree-pill.is-pulse { border-color: #f5a623; }
   .tree-pill .tree-plus { margin-left: 8px; font-weight: 700; opacity: .6; }
   @media (prefers-reduced-motion: reduce) { .tree-pill { transition: none; } }
+  /* ---------- финал: 3D Биг-Бен + отсчёт до Нового года (js/bigben.js) ---------- */
+  #bigben { position: relative; width: 100vw; margin: 0 0 64px calc(50% - 50vw); }
+  .bb-stage { position: relative; height: 100vh; height: 100svh; overflow: hidden; background: #07102a; color: #F5F1E8; }
+  .bb-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .bb-vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(120% 90% at 50% 55%, transparent 55%, rgba(2, 4, 14, .55) 100%),
+                linear-gradient(to bottom, rgba(3, 6, 20, .35), transparent 18%, transparent 82%, rgba(3, 6, 20, .6)); }
+  .bb-note { position: absolute; left: 50%; bottom: 12vh; transform: translateX(-50%); margin: 0; padding: 12px 20px;
+    border-radius: 14px; background: rgba(8, 12, 30, .6); border: 1px solid rgba(232, 213, 163, .25);
+    color: #E8D5A3; font-size: 14px; text-align: center; letter-spacing: .02em; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .bb-note.is-error { top: 50%; bottom: auto; transform: translate(-50%, -50%); font-size: 16px; line-height: 1.5; }
+  .bb-note small { color: #96918A; }
+  .bb-final { position: absolute; left: 0; right: 0; top: clamp(92px, 13vh, 130px); text-align: center; pointer-events: none; visibility: hidden; }
+  .bb-title { margin: 0 0 clamp(10px, 2vh, 20px); font-size: clamp(12px, 1.3vw, 15px); font-weight: 500; letter-spacing: .42em;
+    padding-left: .42em; color: #E8D5A3; text-shadow: 0 0 18px rgba(212, 175, 55, .55); }
+  .bb-count { display: inline-flex; align-items: flex-start; gap: clamp(6px, 1.4vw, 22px); direction: ltr; }
+  .bb-unit { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .bb-unit small { font-size: clamp(9px, .9vw, 11px); letter-spacing: .3em; padding-left: .3em; color: rgba(232, 213, 163, .75); text-transform: uppercase; }
+  .bb-sep { font-size: clamp(34px, 6.4vw, 92px); line-height: 1; font-weight: 200; color: #FFE7B0; opacity: .7;
+    text-shadow: 0 0 10px rgba(255, 196, 90, .8), 0 0 30px rgba(255, 170, 50, .5); }
+  .bb-digits { display: inline-flex; font-size: clamp(34px, 6.4vw, 92px); line-height: 1; font-weight: 300;
+    font-variant-numeric: tabular-nums; font-family: var(--font-display);
+    filter: drop-shadow(0 0 14px rgba(255, 180, 60, .55)) drop-shadow(0 0 40px rgba(255, 140, 20, .35)); }
+  /* «лампочка»: горячая белая нить, золотое свечение вокруг */
+  .bb-digit { position: relative; display: inline-block; color: #FFF8E4;
+    text-shadow: 0 0 2px #fff, 0 0 7px rgba(255, 214, 130, .95), 0 0 16px rgba(255, 184, 70, .75); }
+  .bb-sizer { visibility: hidden; }
+  .bb-window { position: absolute; left: -.3em; right: -.3em; top: -.3em; bottom: -.3em; overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 .3em, #000 calc(100% - .3em), transparent);
+            mask-image: linear-gradient(to bottom, transparent, #000 .3em, #000 calc(100% - .3em), transparent); }
+  .bb-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; will-change: transform; }
+  .bb-done { margin: 0; font-size: clamp(30px, 5.4vw, 76px); font-weight: 300; color: #FFF8E4;
+    text-shadow: 0 0 8px rgba(255, 214, 130, .95), 0 0 30px rgba(255, 170, 50, .7); }
+  .footer-credit { display: block; margin-top: 6px; opacity: .6; font-size: 11px; }
+  .footer-credit a { color: inherit; }
+  .bb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (max-width: 760px) {
+    #bigben { margin-bottom: 40px; }
+    .bb-final { top: 84px; }
+    .bb-count { gap: 4px; }
+    .bb-unit { gap: 6px; }
+    .bb-unit small { letter-spacing: .18em; padding-left: .18em; }
+  }
 </style>
 
 <div class="grainient-bg" id="grainient-bg"></div>
@@ -1338,6 +1381,12 @@
       addMoment: { ru: '+ Добавить момент', kz: '+ Сәт қосу' },
       reviewsEyebrow: { ru: 'Семейная стена', kz: 'Отбасылық қабырға' },
       reviewsHeading: { ru: 'Что говорит семья', kz: 'Отбасы не дейді' },
+      bigbenTitle: { ru: 'ДО НОВОГО ГОДА', kz: 'ЖАҢА ЖЫЛҒА ДЕЙІН' },
+      bbDays: { ru: 'дни', kz: 'күн' },
+      bbHours: { ru: 'часы', kz: 'сағат' },
+      bbMinutes: { ru: 'минуты', kz: 'минут' },
+      bbSeconds: { ru: 'секунды', kz: 'секунд' },
+      bbDone: { ru: 'С Новым годом!', kz: 'Жаңа жылыңызбен!' },
       reviewsSubtitle: { ru: 'Оставьте тёплое сообщение, воспоминание или пожелание — оно останется здесь для всех.', kz: 'Жылы хабарлама немесе тілек қалдырыңыз — ол осы жерде барлығына қалады.' },
       addReview: { ru: 'Оставить сообщение', kz: 'Хабарлама қалдыру' },
       faqEyebrow: { ru: 'Вопросы', kz: 'Сұрақтар' },
@@ -1811,6 +1860,29 @@
     <div class="review-list" id="reviewList"></div>
   </section>
 
+  <!-- ---------- финал: 3D Биг-Бен и отсчёт до Нового года (js/bigben.js, модель models/big-ben.glb) ---------- -->
+  <section id="bigben" aria-label="До Нового года">
+    <div class="bb-stage">
+      <canvas class="bb-canvas" aria-hidden="true"></canvas>
+      <div class="bb-vignette" aria-hidden="true"></div>
+      <div class="bb-final">
+        <p class="bb-title" data-i18n="bigbenTitle">ДО НОВОГО ГОДА</p>
+        <div class="bb-count" role="timer">
+          <span class="bb-sr"></span>
+          <span class="bb-unit" data-unit="d" aria-hidden="true"><span class="bb-digits"></span><small data-i18n="bbDays">дни</small></span>
+          <span class="bb-sep" aria-hidden="true">:</span>
+          <span class="bb-unit" data-unit="h" aria-hidden="true"><span class="bb-digits"></span><small data-i18n="bbHours">часы</small></span>
+          <span class="bb-sep" aria-hidden="true">:</span>
+          <span class="bb-unit" data-unit="m" aria-hidden="true"><span class="bb-digits"></span><small data-i18n="bbMinutes">минуты</small></span>
+          <span class="bb-sep" aria-hidden="true">:</span>
+          <span class="bb-unit" data-unit="s" aria-hidden="true"><span class="bb-digits"></span><small data-i18n="bbSeconds">секунды</small></span>
+        </div>
+        <p class="bb-done" hidden data-i18n="bbDone">С Новым годом!</p>
+      </div>
+      <p class="bb-note" hidden></p>
+    </div>
+  </section>
+
   <section id="faq" class="page-glass glass reveal">
     <div class="family-head">
       <p class="eyebrow" data-i18n="faqEyebrow">Вопросы</p>
@@ -1830,6 +1902,7 @@
   <footer class="footer" id="contact">
     <div class="footer-addr">Семья Мубарак<br>Алматы, Казахстан<br>tweix73@gmail.com</div>
     <small>© 2026. Только для родных. · made by Aldiyar</small>
+    <small class="footer-credit">3D-модель Биг-Бена: <a href="https://sketchfab.com/3d-models/big-ben-b5f82ba2e3614be2a69755a2a613579a" target="_blank" rel="noopener">Julian Toquica</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></small>
   </footer>
 </div>
 
@@ -4872,7 +4945,10 @@
     }, true);
   })();
 </script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module" src="js/bigben.js"></script>
 <script type="module">
 import * as THREE from 'three';
 
