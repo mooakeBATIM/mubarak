@@ -1,5 +1,5 @@
 // Final section: scroll-driven 3D Big Ben + New Year countdown.
-// Three.js scene (tower, streets with traffic, snow), camera keyframes pinned by GSAP ScrollTrigger;
+// Three.js scene (tower, streets with traffic, snow), camera keyframes scrubbed by GSAP ScrollTrigger;
 // the camera eases toward the scroll target with lag, banks into moves and leans to the cursor.
 // The model is a real GLB at MODEL_URL; without it the section says where to put it.
 import * as THREE from 'three';
@@ -278,7 +278,10 @@ function init() {
     if (visible) kick();
   }, { rootMargin: '120% 0px 120% 0px' }).observe(section);
 
-  // ---------- scroll: pin + scrub ----------
+  // ---------- scroll: sticky stage + scrub ----------
+  // The stage is pinned by CSS (position: sticky inside a tall section), not by ScrollTrigger's pin:
+  // a JS pin could get stuck as a fixed layer over the wall when the page height changed
+  // (e.g. after posting a message) and ScrollTrigger refreshed mid-scroll.
   const gsap = window.gsap, ST = window.ScrollTrigger;
   if (!gsap || !ST) {
     note.textContent = 'Не загрузилась анимация (GSAP). Обновите страницу.';
@@ -293,10 +296,8 @@ function init() {
     scrollTrigger: {
       trigger: section,
       start: 'top top',
-      end: () => '+=' + Math.round(innerHeight * (mobile ? 2.6 : 3.2)),
-      pin: stage,
+      end: 'bottom bottom',
       scrub: true, // the camera adds its own lag (see placeCamera)
-      anticipatePin: 1,
       invalidateOnRefresh: true,
       onUpdate: self => { if (reduced) kick(); }
     }
@@ -306,9 +307,15 @@ function init() {
       autoAlpha: 1, y: 0, duration: 0.18, ease: 'power2.out',
       onStart: () => { if (!shown) { shown = true; countdown.intro(); } }
     }, 0.9)
-    .to({}, { duration: 0.12 }); // a short hold on the final frame before unpinning
+    .to({}, { duration: 0.12 }); // a short hold on the final frame before the page moves on
 
-  // sections above (wall, photos) load late and change height: keep pin positions right
+  // refresh() jumps the scroll to 0 and back to measure; with html { scroll-behavior: smooth }
+  // that jump becomes an animation and the measurements go wrong. Make it instant while it runs.
+  const root = document.documentElement;
+  ST.addEventListener('refreshInit', () => { root.style.scrollBehavior = 'auto'; });
+  ST.addEventListener('refresh', () => { root.style.scrollBehavior = ''; });
+
+  // sections above (wall, photos) load late and change height: keep the scrub range right
   let refreshT = 0;
   new ResizeObserver(() => { clearTimeout(refreshT); refreshT = setTimeout(() => ST.refresh(), 200); })
     .observe(document.querySelector('.page') || document.body);

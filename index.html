@@ -1119,8 +1119,9 @@
   .tree-pill .tree-plus { margin-left: 8px; font-weight: 700; opacity: .6; }
   @media (prefers-reduced-motion: reduce) { .tree-pill { transition: none; } }
   /* ---------- финал: 3D Биг-Бен + отсчёт до Нового года (js/bigben.js) ---------- */
-  #bigben { position: relative; width: 100vw; margin: 0 0 64px calc(50% - 50vw); }
-  .bb-stage { position: relative; height: 100vh; height: 100svh; overflow: hidden; background: #07102a; color: #F5F1E8; }
+  /* tall section = scroll distance (4.2 screens); the stage sticks inside it while the camera moves */
+  #bigben { position: relative; width: 100vw; margin: 0 0 64px calc(50% - 50vw); height: 420vh; height: 420svh; }
+  .bb-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: #07102a; color: #F5F1E8; }
   .bb-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .bb-vignette { position: absolute; inset: 0; pointer-events: none;
     background: radial-gradient(120% 90% at 50% 55%, transparent 55%, rgba(2, 4, 14, .55) 100%),
@@ -1155,7 +1156,7 @@
   .footer-credit a { color: inherit; }
   .bb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (max-width: 760px) {
-    #bigben { margin-bottom: 40px; }
+    #bigben { margin-bottom: 40px; height: 360vh; height: 360svh; }
     .bb-final { top: 84px; }
     .bb-count { gap: 4px; }
     .bb-unit { gap: 6px; }
