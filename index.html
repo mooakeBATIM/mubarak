@@ -3400,7 +3400,7 @@
       function restartCollage() {
         clearInterval(cTimer);
         if (reduceMotion) return;
-        cTimer = setInterval(function () { showFrame((cIndex + 1) % cFrames.length); }, 4200);
+        cTimer = setInterval(function () { showFrame((cIndex + 1) % cFrames.length); }, 7000);
       }
       collage.addEventListener('mouseenter', function () { clearInterval(cTimer); });
       collage.addEventListener('mouseleave', restartCollage);
