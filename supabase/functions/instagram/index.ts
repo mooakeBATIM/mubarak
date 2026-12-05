@@ -106,7 +106,10 @@ Deno.serve(async (req) => {
       if (m.owner?.id && String(m.owner.id) !== link.ig_user_id) return json({ error: "not_yours" }, 403);
       const item = m.media_type === "CAROUSEL_ALBUM" ? m.children?.data?.[0] ?? {} : m;
       const isVideo = item.media_type === "VIDEO";
-      if (!item.media_url || !["VIDEO", "IMAGE"].includes(item.media_type)) return json({ error: "unsupported" }, 400);
+      console.log("post", mediaId, m.media_type, item.media_type, "media_url:", !!item.media_url);
+      if (!["VIDEO", "IMAGE"].includes(item.media_type)) return json({ error: "unsupported" }, 400);
+      // Meta omits media_url for posts flagged for copyright (video or music) and for some other posts
+      if (!item.media_url) return json({ error: "no_file" }, 422);
       const vid = await fetch(item.media_url);
       if (!vid.ok) throw new Error(`video download ${vid.status}`);
       const blob = await vid.blob();
