@@ -1509,6 +1509,8 @@
  "Нажмите на пост, чтобы отправить его на стену.": "Қабырғаға жіберу үшін жазбаны басыңыз.",
  "Отправляем на стену…": "Қабырғаға жіберілуде…",
  "Файл больше 50 МБ, выберите другой пост.": "Файл 50 МБ-тан үлкен, басқа жазбаны таңдаңыз.",
+ "Instagram не отдаёт файл этого поста (так бывает из-за авторских прав на видео или музыку). Выберите другой пост.": "Instagram бұл жазбаның файлын бермейді (авторлық құқық себебінен болуы мүмкін). Басқа жазбаны таңдаңыз.",
+ "Такой тип поста пока не поддерживается.": "Жазбаның мұндай түрі әзірге қолдау таппайды.",
  "Сначала подключите Instagram в профиле.": "Алдымен профильде Instagram-ды қосыңыз.",
  "Не получилось загрузить посты, попробуйте ещё раз.": "Жазбаларды жүктеу мүмкін болмады, қайталап көріңіз.",
  "Не получилось отправить пост, попробуйте ещё раз.": "Жазбаны жіберу мүмкін болмады, қайталап көріңіз.",
@@ -4266,7 +4268,9 @@
       document.getElementById('acctBtn').addEventListener('click', open);
       // ---- video post from Instagram: pick one of your own videos, the function copies it to the wall ----
       var pick = document.getElementById('igPickModal'), pickGrid = document.getElementById('igPickGrid'), pickHint = document.getElementById('igPickHint');
-      var PICK_ERR = { too_big: 'Файл больше 50 МБ, выберите другой пост.', not_connected: 'Сначала подключите Instagram в профиле.' };
+      var PICK_ERR = { too_big: 'Файл больше 50 МБ, выберите другой пост.',
+        no_file: 'Instagram не отдаёт файл этого поста (так бывает из-за авторских прав на видео или музыку). Выберите другой пост.',
+        unsupported: 'Такой тип поста пока не поддерживается.', not_connected: 'Сначала подключите Instagram в профиле.' };
       pick.querySelectorAll('[data-igpick-close]').forEach(function (b) { b.addEventListener('click', function () { closeModal(pick); }); });
       document.getElementById('instaPlaque').addEventListener('click', function () {
         if (!acctUser()) { open(); return; }
