@@ -763,6 +763,10 @@
   .insta-plaque b { display: block; font-size: 14.5px; }
   .insta-plaque small { display: block; font-size: 12px; color: var(--ink-dim); margin-top: 2px; }
   .insta-plaque .soon-badge { margin-left: auto; flex: none; }
+  .wall-insta-wrap { position: relative; width: 100%; max-width: 320px; margin-top: 10px; cursor: pointer; }
+  .wall-insta-wrap .wall-insta { margin-top: 0; }
+  .wall-play { position: absolute; inset: 0; margin: auto; width: 56px; height: 56px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; pointer-events: none; }
+  .wall-insta-wrap.is-playing .wall-play { display: none; }
   .wall-insta { display: block; width: 100%; max-width: 320px; max-height: 480px; margin-top: 10px; border-radius: 14px; background: #000; }
   .ig-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; max-height: 60vh; overflow-y: auto; }
   .ig-grid button { position: relative; aspect-ratio: 9 / 16; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #111; cursor: pointer; }
@@ -4036,7 +4040,7 @@
               '<span class="review-item-time">' + new Date(r.created_at).toLocaleDateString('ru-RU') + '</span></div>' +
               (r.text ? '<p class="review-item-text">' + escapeHtml(r.text) + '</p>' : '') +
               (r.video_path && /^insta\/.+\.jpg$/.test(r.video_path) ? '<img class="wall-insta" loading="lazy" alt="" src="' + VIDEO_URL + 'public/wall-videos/' + r.video_path.split('/').map(encodeURIComponent).join('/') + '">' :
-               r.video_path && r.video_path.indexOf('insta/') === 0 ? '<video class="wall-insta" controls playsinline preload="metadata" src="' + VIDEO_URL + 'public/wall-videos/' + r.video_path.split('/').map(encodeURIComponent).join('/') + '#t=0.1"></video>' :
+               r.video_path && r.video_path.indexOf('insta/') === 0 ? '<div class="wall-insta-wrap"><video class="wall-insta" playsinline preload="metadata" src="' + VIDEO_URL + 'public/wall-videos/' + r.video_path.split('/').map(encodeURIComponent).join('/') + '#t=0.1"></video><span class="wall-play">▶</span></div>' :
                r.video_path ? '<video class="wall-circle" playsinline preload="metadata" src="' + VIDEO_URL + 'public/wall-videos/' + encodeURIComponent(r.video_path) + '#t=0.1"></video>' : '') +
               (mine[r.id] || (me && r.user_id === me.id) ? '<button type="button" class="review-delete" data-id="' + r.id + '">Удалить</button>' : '') +
             '</div>';
@@ -4058,9 +4062,11 @@
       try { nameInput.value = localStorage.getItem('mubarak_wall_name') || ''; } catch (e) {}
       var btn = document.getElementById('reviewSubmit');
       document.getElementById('reviewList').addEventListener('click', function (e) {
-        var circle = e.target.closest('.wall-circle');
+        // circles and Instagram videos both play their sound through Web Audio (see playCircle)
+        var wrap = e.target.closest('.wall-insta-wrap');
+        var circle = e.target.closest('.wall-circle') || (wrap && wrap.querySelector('.wall-insta'));
         if (circle) {
-          document.querySelectorAll('.wall-circle').forEach(function (v) { if (v !== circle) v.pause(); });
+          document.querySelectorAll('.wall-circle, .wall-insta').forEach(function (v) { if (v !== circle) v.pause(); });
           if (circle.paused) playCircle(circle); else circle.pause();
           return;
         }
@@ -4073,6 +4079,12 @@
         wallFetch(req).then(function () {
           delete mine[id]; saveMine(mine); renderReviews();
         }).catch(function () { del.disabled = false; document.getElementById('reviewHint').textContent = 'Не удалось удалить, попробуйте ещё раз.'; });
+      });
+      ['play', 'pause', 'ended'].forEach(function (t) {
+        document.getElementById('reviewList').addEventListener(t, function (e) {
+          var w = e.target.closest && e.target.closest('.wall-insta-wrap');
+          if (w) w.classList.toggle('is-playing', t === 'play');
+        }, true);
       });
       btn.addEventListener('click', function () {
         var hint = document.getElementById('reviewHint');
