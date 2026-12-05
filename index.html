@@ -415,7 +415,7 @@
 
   /* three photos, cross-fading in place, instead of a static side-by-side
      collage — same "заглушка" placeholders, now on a timer + dot nav. */
-  .collage { position: relative; aspect-ratio: 4 / 5; width: 100%; }
+  .collage { position: relative; aspect-ratio: 4 / 3; width: 100%; }
   .collage-frame {
     position: absolute; inset: 0; border-radius: 26px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
@@ -425,7 +425,7 @@
   .collage-frame.is-active { opacity: 1; transform: scale(1); z-index: 2; }
   .collage-frame svg { width: 36px; height: 36px; opacity: .55; }
   .collage-frame span { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; }
-  .collage-frame img { width: 100%; height: 100%; object-fit: cover; border-radius: 26px; display: block; }
+  .collage-frame img { width: 100%; height: 100%; object-fit: cover; object-position: center 65%; border-radius: 26px; display: block; }
   .collage-dots { position: absolute; left: 50%; bottom: -30px; transform: translateX(-50%); display: flex; gap: 7px; z-index: 3; }
   .collage-dots button { width: 7px; height: 7px; border-radius: 50%; border: none; background: var(--line); padding: 0; cursor: pointer; }
   .collage-dots button.is-active { background: var(--ink); width: 20px; border-radius: 4px; }
@@ -2805,7 +2805,7 @@
     // Пустая строка '' — остаётся заглушка. Путь — просто текст, никакой
     // загрузки через сайт не нужно, файл открывается прямо с диска.
     // Три фото коллажа на главной странице — впишите пути сюда же:
-    var COLLAGE_PHOTOS = ['', '', ''];
+    var COLLAGE_PHOTOS = ['img/collage-1.jpg', 'img/collage-2.jpg', 'img/collage-3.jpg'];
     var MEMBERS = [
       { name: 'Арман', age: '49 лет', branch: 'arman', photo: './img/arman.jpeg' },
       { name: 'Рустам', age: '47 лет', branch: 'rustam', photo: './img/rustam.jpeg' },
