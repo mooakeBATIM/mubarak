@@ -2,7 +2,7 @@
 <script>if (location.protocol === 'http:' && !/^(localhost|127\.)/.test(location.hostname)) location.replace('https:' + location.href.slice(5));</script>
 <script>
   // login page comes first: no account session -> login.html (also after logout or an expired session)
-  function mubarakGate() { var s = null; try { s = localStorage.getItem('mubarak_session'); } catch (e) {} if (!s) location.replace('login.html'); }
+  function mubarakGate() { var s = null; try { s = localStorage.getItem('mubarak_session'); } catch (e) {} if (!s) location.replace('login.html' + location.hash); }
   mubarakGate();
   document.addEventListener('acctchange', mubarakGate);
 </script>
@@ -4342,7 +4342,7 @@
           ? authCall('signup', { email: email, password: pass, data: { display_name: name } })
           : authCall('token?grant_type=password', { email: email, password: pass });
         call.then(function (s) {
-          if (!s.access_token) { err.textContent = 'Мы отправили письмо — подтвердите почту и войдите.'; setMode('login'); return; }
+          if (!s.access_token) { setMode('login'); err.textContent = (s.identities || [1]).length === 0 ? 'Эта почта уже зарегистрирована — войдите со своим паролем.' : 'Мы отправили письмо на ' + email + '. Откройте его и нажмите «Подтвердить почту». Письма нет? Загляните в «Спам».'; return; }
           setSession(s); form.reset(); closeModal(modal);
         }).catch(function (x) { err.textContent = ERR[x.code] || 'Не получилось, попробуйте ещё раз.'; })
           .then(function () { sub.disabled = false; });

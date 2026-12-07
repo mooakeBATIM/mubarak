@@ -86,6 +86,7 @@
   .err { min-height: 20px; margin: 14px 0 0; font-size: 14px; color: #E2B8A6; }
   .switch { margin: 10px 0 0; text-align: center; font-size: 14px; color: var(--ink-dim); }
   .switch button { padding: 0; border: 0; background: none; color: var(--champagne); font: inherit; cursor: pointer; }
+  .switch[hidden] { display: none; }
   .switch button:hover { color: var(--glow); text-decoration: underline; text-underline-offset: 3px; }
 
   @media (max-width: 820px) {
@@ -114,13 +115,14 @@
     <form class="card" id="form" novalidate>
       <h1 id="title">Вход в аккаунт</h1>
       <label class="field" id="nameField" hidden><span>Имя</span><input id="name" autocomplete="name" maxlength="60" placeholder="Как вас зовут"></label>
-      <label class="field"><span>Email</span><input id="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required></label>
-      <label class="field"><span>Пароль</span><input id="pass" type="password" autocomplete="current-password" minlength="6" required></label>
+      <label class="field" id="emailField"><span>Email</span><input id="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required></label>
+      <label class="field"><span id="passLabel">Пароль</span><input id="pass" type="password" autocomplete="current-password" minlength="6" required></label>
       <button class="submit" type="submit"><span id="submitText">Войти</span>
         <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h12M10 4l5 5-5 5"/></svg>
       </button>
       <p class="err" id="err" role="alert"></p>
       <p class="switch"><span id="switchText">Нет аккаунта?</span> <button type="button" id="switchBtn">Регистрация</button></p>
+      <p class="switch" id="forgotRow"><button type="button" id="forgotBtn">Забыли пароль?</button></p>
     </form>
   </section>
 </main>
@@ -148,21 +150,26 @@
       validation_failed: 'Проверьте почту — похоже, в ней ошибка.'
     };
     var form = document.getElementById('form'), err = document.getElementById('err');
-    var mode = 'login';
+    var mode = 'login', recoverySession = null;
     function setMode(m) {
       mode = m;
-      var signup = m === 'signup';
-      document.getElementById('title').textContent = signup ? 'Регистрация' : 'Вход в аккаунт';
-      document.getElementById('submitText').textContent = signup ? 'Создать аккаунт' : 'Войти';
+      var signup = m === 'signup', reset = m === 'reset';
+      document.getElementById('title').textContent = reset ? 'Новый пароль' : signup ? 'Регистрация' : 'Вход в аккаунт';
+      document.getElementById('submitText').textContent = reset ? 'Сохранить пароль' : signup ? 'Создать аккаунт' : 'Войти';
       document.getElementById('switchText').textContent = signup ? 'Уже есть аккаунт?' : 'Нет аккаунта?';
       document.getElementById('switchBtn').textContent = signup ? 'Войти' : 'Регистрация';
+      document.getElementById('passLabel').textContent = reset ? 'Новый пароль' : 'Пароль';
       document.getElementById('nameField').hidden = !signup;
-      document.getElementById('pass').setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
+      document.getElementById('emailField').hidden = reset;
+      document.getElementById('forgotRow').hidden = m !== 'login';
+      document.getElementById('pass').setAttribute('autocomplete', m === 'login' ? 'current-password' : 'new-password');
       err.textContent = '';
     }
     document.getElementById('switchBtn').addEventListener('click', function () { setMode(mode === 'login' ? 'signup' : 'login'); });
-    function authCall(path, body) {
-      return fetch(AUTH_URL + path, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    function authCall(path, body, method, token) {
+      var h = { apikey: KEY, 'Content-Type': 'application/json' };
+      if (token) h.Authorization = 'Bearer ' + token;
+      return fetch(AUTH_URL + path, { method: method || 'POST', headers: h, body: body ? JSON.stringify(body) : undefined })
         .then(function (r) {
           return r.json().catch(function () { return {}; }).then(function (j) {
             if (!r.ok) { var e = new Error(j.msg || j.error_description || 'auth ' + r.status); e.code = j.error_code || j.error || ''; throw e; }
@@ -170,22 +177,59 @@
           });
         });
     }
+    function saveAndEnter(s) {
+      if (!s.expires_at) s.expires_at = Math.floor(Date.now() / 1000) + (s.expires_in || 3600);
+      localStorage.setItem('mubarak_session', JSON.stringify(s));
+      location.replace('./');
+    }
+    document.getElementById('forgotBtn').addEventListener('click', function () {
+      var email = document.getElementById('email').value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = 'Впишите вашу почту выше и нажмите «Забыли пароль?» ещё раз.'; return; }
+      err.textContent = '';
+      authCall('recover', { email: email }).then(function () {
+        err.textContent = 'Отправили письмо на ' + email + '. Откройте его и нажмите ссылку — сможете задать новый пароль. Письма нет? Загляните в «Спам».';
+      }).catch(function (x) { err.textContent = ERR[x.code] || 'Не получилось, попробуйте ещё раз.'; });
+    });
+    // Links from emails (confirm signup / reset password) come back with the session in the URL hash.
+    var hash = new URLSearchParams(location.hash.slice(1));
+    if (hash.get('access_token') || hash.get('error')) history.replaceState(null, '', location.pathname);
+    if (hash.get('error')) {
+      err.textContent = hash.get('error_code') === 'otp_expired'
+        ? 'Ссылка из письма устарела или уже использована. Войдите или запросите новое письмо.'
+        : 'Ссылка из письма не сработала. Попробуйте войти или запросите новое письмо.';
+    } else if (hash.get('access_token')) {
+      var s = { access_token: hash.get('access_token'), refresh_token: hash.get('refresh_token'),
+        expires_in: +hash.get('expires_in') || 3600, expires_at: +hash.get('expires_at') || 0, token_type: 'bearer' };
+      authCall('user', null, 'GET', s.access_token).then(function (u) {
+        s.user = u;
+        if (hash.get('type') === 'recovery') { recoverySession = s; setMode('reset'); }
+        else saveAndEnter(s);
+      }).catch(function () { err.textContent = 'Ссылка из письма не сработала. Попробуйте войти.'; });
+    }
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var email = document.getElementById('email').value.trim(), pass = document.getElementById('pass').value;
       var name = document.getElementById('name').value.trim().slice(0, 60);
       if (mode === 'signup' && !name) { err.textContent = 'Напишите ваше имя.'; return; }
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = 'Проверьте почту — похоже, в ней ошибка.'; return; }
+      if (mode !== 'reset' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = 'Проверьте почту — похоже, в ней ошибка.'; return; }
       if (pass.length < 6) { err.textContent = 'Пароль слишком простой: нужно не меньше 6 символов.'; return; }
       var sub = form.querySelector('.submit'); sub.disabled = true; err.textContent = '';
-      var call = mode === 'signup'
+      var call = mode === 'reset'
+        ? authCall('user', { password: pass }, 'PUT', recoverySession.access_token).then(function (u) { recoverySession.user = u; return recoverySession; })
+        : mode === 'signup'
         ? authCall('signup', { email: email, password: pass, data: { display_name: name } })
         : authCall('token?grant_type=password', { email: email, password: pass });
       call.then(function (s) {
-        if (!s.access_token) { setMode('login'); err.textContent = 'Мы отправили письмо — подтвердите почту и войдите.'; return; }
-        if (!s.expires_at) s.expires_at = Math.floor(Date.now() / 1000) + (s.expires_in || 3600);
-        localStorage.setItem('mubarak_session', JSON.stringify(s));
-        location.replace('./');
+        if (!s.access_token) {
+          var known = (s.identities || (s.user && s.user.identities) || [1]).length === 0;
+          setMode('login');
+          // Supabase answers "ok" but sends nothing when the email is already registered.
+          err.textContent = known
+            ? 'Эта почта уже зарегистрирована — письмо повторно не придёт. Войдите со своим паролем или нажмите «Забыли пароль?».'
+            : 'Мы отправили письмо на ' + email + ' (от Supabase Auth). Откройте его и нажмите «Подтвердить почту» — вы сразу попадёте на сайт. Письма нет? Загляните в «Спам».';
+          return;
+        }
+        saveAndEnter(s);
       }).catch(function (x) { err.textContent = ERR[x.code] || 'Не получилось, проверьте интернет и попробуйте ещё раз.'; })
         .then(function () { sub.disabled = false; });
     });
