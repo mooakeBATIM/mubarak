@@ -720,6 +720,15 @@
   .post-empty { grid-column: 1 / -1; text-align: center; color: var(--ink-faint); font-size: 14px; padding: 30px 0; }
 
   .review-form-wrap { margin: 0 auto 40px; max-width: 640px; }
+  .santa-box { max-width: 520px; margin: 0 auto; text-align: center; }
+  .santa-box p { margin: 0 0 14px; color: var(--ink-dim); }
+  .santa-names { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0 0 14px; }
+  .santa-names .tree-btn.is-picked { border-color: currentColor; background: rgba(255,255,255,.18); }
+  .santa-card { cursor: pointer; padding: 28px 20px; border-radius: 24px; border: 1px solid var(--tint-line); background: var(--nested-glass-bg); }
+  .santa-card img { width: 150px; height: 150px; object-fit: cover; border-radius: 50%; margin: 6px auto 14px; display: block; }
+  .santa-card h3 { margin: 0 0 4px; font-size: 30px; }
+  .santa-card.is-hidden .santa-reveal { display: none; }
+  .santa-card:not(.is-hidden) .santa-tap { display: none; }
   .review-textarea {
     width: 100%; font: inherit; font-size: 14.5px; color: var(--ink); background: var(--nested-glass-bg);
     border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; resize: vertical; outline: none;
@@ -1739,6 +1748,7 @@
     <ul class="sm-panel-list">
       <li class="sm-panel-itemWrap"><a class="sm-panel-item" href="#tree"><span class="sm-panel-itemLabel">Древо</span></a></li>
       <li class="sm-panel-itemWrap"><a class="sm-panel-item" href="#reviews"><span class="sm-panel-itemLabel">Стена</span></a></li>
+      <li class="sm-panel-itemWrap"><a class="sm-panel-item" href="#santa"><span class="sm-panel-itemLabel">Тайный Санта</span></a></li>
       <li class="sm-panel-itemWrap"><a class="sm-panel-item" href="#faq"><span class="sm-panel-itemLabel">FAQ</span></a></li>
     </ul>
     <div class="sm-footer">
@@ -1866,6 +1876,16 @@
       </button>
     </div>
     <div class="review-list" id="reviewList"></div>
+  </section>
+
+  <!-- ---------- Тайный Санта: жеребьёвка в Supabase (santa_players), каждый видит только своего подопечного ---------- -->
+  <section id="santa" class="page-glass glass reveal">
+    <div class="family-head">
+      <p class="eyebrow">Новогодняя игра</p>
+      <h2>Тайный Санта</h2>
+      <p>Взрослые дарят взрослым, средние (14–17) — средним, младшие (10–11) — младшим. Никто не знает, кто его Санта, пока не откроет подарок.</p>
+    </div>
+    <div class="santa-box" id="santaBox"><p class="modal-hint">Загружаем…</p></div>
   </section>
 
   <!-- ---------- финал: 3D Биг-Бен и отсчёт до Нового года (js/bigben.js, модель models/big-ben.glb) ---------- -->
@@ -2826,6 +2846,7 @@
       { name: 'Мубарак', age: '65 лет', branch: 'grandparents', photo: './img/mubarak.jpeg' },
       { name: 'Айару', age: '4 года', branch: 'rustam', photo: './img/aiyaru.jpeg' }
     ];
+    window.MEMBERS = MEMBERS; // Тайный Санта берёт отсюда фото подопечного
     var BRANCHES = [
       { key: 'all', label: 'Вся семья' },
       { key: 'arman', label: 'Семья Армана' },
@@ -4360,6 +4381,70 @@
       });
       document.addEventListener('acctchange', paint);
       paint();
+    })();
+
+    // ---- Тайный Санта: пары хранятся в Supabase (santa_players, RLS без политик);
+    // rpc santa_me / santa_free_names / santa_claim отдают только свою строку ----
+    (function () {
+      var box = document.getElementById('santaBox');
+      if (!box) return;
+      function rpc(fn, body) {
+        return accessToken().then(function (t) {
+          if (!t) throw new Error('login');
+          return fetch(WALL_URL + 'rpc/' + fn, { method: 'POST', headers: { apikey: WALL_KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+        }).then(function (r) {
+          return r.json().catch(function () { return null; }).then(function (j) {
+            if (!r.ok) throw new Error((j && j.message) || ('santa ' + r.status));
+            return j;
+          });
+        });
+      }
+      function member(name) {
+        return (window.MEMBERS || []).filter(function (m) { return m && m.name === name; })[0] || {};
+      }
+      function showMine(me) {
+        var m = member(me.receiver);
+        box.innerHTML = '<p>Вы играете как <b>' + escapeHtml(me.name) + '</b>.</p>' +
+          '<div class="santa-card is-hidden" id="santaCard" role="button" tabindex="0">' +
+          '<p class="santa-tap">🎁 Нажмите, чтобы узнать, кому вы дарите подарок.<br>Убедитесь, что никто не смотрит в экран.</p>' +
+          '<div class="santa-reveal"><p>Вы — Тайный Санта для</p>' +
+          (m.photo ? '<img src="' + escapeHtml(m.photo) + '" alt="">' : '') +
+          '<h3>' + escapeHtml(me.receiver || '…') + '</h3>' + (m.age ? '<p>' + escapeHtml(m.age) + '</p>' : '') +
+          '<p class="modal-hint">Никому не говорите! Нажмите ещё раз, чтобы скрыть.</p></div></div>';
+        var card = document.getElementById('santaCard');
+        function toggle() { card.classList.toggle('is-hidden'); }
+        card.addEventListener('click', toggle);
+        card.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+      }
+      function showPicker(names) {
+        if (!names.length) { box.innerHTML = '<p>Все места в игре уже заняты. Если это ошибка, напишите владельцу сайта.</p>'; return; }
+        var picked = '';
+        box.innerHTML = '<p>Выберите себя из списка. Выбрать можно один раз, поменять потом нельзя.</p>' +
+          '<div class="santa-names">' + names.map(function (n) { return '<button type="button" class="tree-btn" data-name="' + escapeHtml(n) + '">' + escapeHtml(n) + '</button>'; }).join('') + '</div>' +
+          '<button type="button" class="specular-button" id="santaClaim" disabled><span class="specular-button__label">Это я</span></button><p class="modal-hint" id="santaHint"></p>';
+        var btn = document.getElementById('santaClaim'), hint = document.getElementById('santaHint');
+        box.querySelector('.santa-names').addEventListener('click', function (e) {
+          var b = e.target.closest('[data-name]'); if (!b) return;
+          picked = b.getAttribute('data-name');
+          box.querySelectorAll('.santa-names .tree-btn').forEach(function (x) { x.classList.toggle('is-picked', x === b); });
+          btn.disabled = false; hint.textContent = 'Вы — ' + picked + '?';
+        });
+        btn.addEventListener('click', function () {
+          if (!picked || !window.confirm('Вы точно ' + picked + '? Поменять потом нельзя.')) return;
+          btn.disabled = true;
+          rpc('santa_claim', { p_name: picked }).then(function (r) { if (r && r[0]) showMine(r[0]); else load(); })
+            .catch(function (e) { btn.disabled = false; hint.textContent = /taken/.test(e.message) ? 'Это имя уже кто-то выбрал. Обновите страницу.' : 'Не получилось, попробуйте ещё раз.'; });
+        });
+      }
+      function load() {
+        if (!acctUser()) { box.innerHTML = '<p>Войдите в аккаунт, чтобы узнать своего подопечного.</p>'; return; }
+        rpc('santa_me').then(function (r) {
+          if (r && r[0]) return showMine(r[0]);
+          return rpc('santa_free_names').then(showPicker);
+        }).catch(function () { box.innerHTML = '<p>Жеребьёвка ещё не готова. Загляните чуть позже.</p>'; });
+      }
+      document.addEventListener('acctchange', load);
+      load();
     })();
 
     // ---- FAQ ----
