@@ -3,18 +3,16 @@
 -- Каждый видит только своего подопечного через функцию santa_me().
 create table if not exists public.santa_players (
   name     text primary key,
-  grp      text not null check (grp in ('adults','teens','kids')),
+  grp      text not null default 'all', -- один общий круг
   receiver text references public.santa_players(name),
   user_id  uuid unique references auth.users(id) on delete set null
 );
 alter table public.santa_players enable row level security;
 revoke all on public.santa_players from anon, authenticated;
 
-insert into public.santa_players (name, grp) values
-  ('Арман','adults'),('Рустам','adults'),('Расул','adults'),('Фарида','adults'),
-  ('Сауле','adults'),('Айгерим','adults'),('Алтыншаш','adults'),('Мубарак','adults'),
-  ('Алдияр','teens'),('Амина','teens'),('Арайлым','teens'),('Айтуар','teens'),('Айым','teens'),
-  ('Али','kids'),('Аруана','kids'),('Санжар','kids')
+insert into public.santa_players (name) values
+  ('Арман'),('Рустам'),('Расул'),('Фарида'),('Сауле'),('Айгерим'),('Алтыншаш'),
+  ('Алдияр'),('Амина'),('Арайлым'),('Айтуар'),('Айым'),('Али'),('Аруана'),('Санжар')
 on conflict (name) do nothing;
 
 -- Жеребьёвка: в каждой группе случайный порядок, каждый дарит следующему по кругу
